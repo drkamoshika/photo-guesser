@@ -87,3 +87,19 @@ main,header{width:100%;padding-inline:15px}
 .panel{padding:16px}.grid{gap:12px}.card section{padding:10px}.card small{font-size:11px}
 button,select{padding:10px 12px;font-size:13px}
 }
+
+textarea{display:block;width:100%;padding:12px;border:1px solid #c9d5cf;border-radius:11px;font:inherit;font-size:16px;color:inherit;resize:vertical}
+.words{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
+.opt{display:flex;align-items:center;gap:10px;font-size:14px}
+.opt input{width:20px;height:20px;flex:none;accent-color:var(--sea)}
+#people,#originals{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#people{font-size:13px;color:var(--sea)}
+#people button{padding:7px 12px;overflow-wrap:anywhere;max-width:100%}
+#originals img{width:100px;height:100px;object-fit:contain;background:#112628;border-radius:10px}
+#comments article{border-bottom:1px solid #cadbd4;margin:14px 0}
+#remove{margin-top:16px;color:#a32f20;float:right}
+#form{display:flow-root}
+#manage .actions{margin:10px auto 18px;max-width:690px}
+.difficulty{color:var(--sea);margin:5px 0}
+#ranking .difficulty{font-weight:600}
+a{color:var(--sea)}
