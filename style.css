@@ -99,7 +99,6 @@ textarea{display:block;width:100%;padding:12px;border:1px solid #c9d5cf;border-r
 #comments article{border-bottom:1px solid #cadbd4;margin:14px 0}
 #remove{margin-top:16px;color:#a32f20;float:right}
 #form{display:flow-root}
-#manage .actions{margin:10px auto 18px;max-width:690px}
 .difficulty{color:var(--sea);margin:5px 0}
 #ranking .difficulty{font-weight:600}
 a{color:var(--sea)}
@@ -108,10 +107,9 @@ a{color:var(--sea)}
 .identity{flex:1;min-width:0;overflow-wrap:anywhere}
 .identity small{display:block;font-size:12px}
 #questionHead button{min-height:44px}
-#more{width:44px;padding:0;letter-spacing:1px}
+#more{flex:none}
 #more[aria-expanded=true]{background:var(--ink);color:white}
 #manage{margin:12px 0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:white}
-#manage .actions{margin:0;max-width:none}
 #authorForm .actions{margin-top:12px}
 #previous{display:block;margin:8px auto;color:var(--sea);min-height:44px}
 .community{margin-top:22px;border-block:1px solid var(--line)}
@@ -125,3 +123,23 @@ a{color:var(--sea)}
 .community #records{max-width:none}
 .community #ranking{margin:12px 0;overflow-x:auto}
 #refresh{color:var(--sea)}
+
+#identity{max-width:480px;margin:5vh auto}
+#identity h1{font-size:24px;margin-top:10px}
+#identity p{margin-top:12px}
+#identity .primary{padding-inline:30px}
+.profile{margin-bottom:12px;overflow-wrap:anywhere}
+.profile button,#detail a{flex:none;font-size:13px;color:var(--sea)}
+.score .points{display:block;color:var(--sea);font-size:22px}
+.resultActions{margin:16px 0 6px}
+#privacy{display:block;margin:auto;color:var(--sea);min-height:42px}
+#detail{margin-top:14px;border-top:1px solid var(--line)}
+#detail h2{margin:20px 0 12px}
+#answer{margin-top:8px}
+.afterword{margin:18px 0;padding:16px;background:#edf3ef;border-radius:14px}
+.afterword p{margin:6px 0 0}
+#detail #ranking{overflow-x:auto}
+#detail #discussion{margin-top:20px;border-top:1px solid var(--line)}
+#commentForm .row{margin-top:8px}
+#sync:not(:empty){display:block;margin-top:15px}
+#rulesScore{color:var(--sea)}
