@@ -33,7 +33,7 @@ async function handle(req,env,git,path){
   const idOK=id=>typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id)
   const fail=(error,status=400)=>reply({error},status)
   if(req.method==='GET'){
-    if(path==='/')return reply({app:'photo-guesser',version:7})
+    if(path==='/')return reply({app:'photo-guesser',version:8})
     if(path==='/questions')return reply(await get('questions.json'))
     const id=url.searchParams.get('id')
     if(path==='/scores'&&idOK(id))return reply(ranked(await optional('scores/'+id+'.json')||[]))
@@ -56,6 +56,7 @@ async function handle(req,env,git,path){
   if(changing&&action!=='delete'){
     if(!valid(b.place,120)||!coord(b.lat,85.05113)||!coord(b.lng,180)||!Array.isArray(b.hints)||b.hints.length>3||!b.hints.every(h=>valid(h,160))||typeof b.note!=='string'||b.note.length>1500)return fail('地名・ピン・ヒント・解説を確認してください')
   }
+  if(changing && b.level!==undefined && (!Number.isInteger(b.level)||b.level<0||b.level>5))return fail('難易度を確認してください')
   if(changing && b.intro!==undefined && (typeof b.intro!=='string'||b.intro.length>500))return fail('ひとことは500文字以内で入力してください')
   if((action==='comments'||action==='before')&&!valid(b.text,500))return fail('コメントは1〜500文字で入力してください')
   if(action==='scores'&&(!coord(b.lat,85.05113)||!coord(b.lng,180)||!Number.isInteger(b.used)||b.used<0))return fail('回答を確認してください')
@@ -129,7 +130,7 @@ async function handle(req,env,git,path){
           for(let i=b.photos.length+1;i<=q.count;i++)changes.push(blob(pic(i),null))
           q.count=b.photos.length;q.photoRev=crypto.randomUUID()
         }
-        Object.assign(q,{intro:(b.intro??q.intro??'').trim(),place:b.place.trim(),lat:b.lat,lng:b.lng,hints:b.hints,note:b.note.trim(),rev:(q.rev||0)+1})
+        Object.assign(q,{level:b.level??q.level??0,intro:(b.intro??q.intro??'').trim(),place:b.place.trim(),lat:b.lat,lng:b.lng,hints:b.hints,note:b.note.trim(),rev:(q.rev||0)+1})
         result=q
       }
       changes.push(json('questions.json',all))
