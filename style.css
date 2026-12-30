@@ -162,3 +162,14 @@ a{color:var(--sea)}
 .podium>div{gap:4px;font-size:12px}
 .podium b{font-size:13px}
 }
+
+.filterBox{position:relative;min-width:0}
+.byAuthorBox{margin-bottom:12px}
+.filterBox button{font-family:inherit;text-align:left;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere}
+.filterBox>button:after{content:"";width:7px;height:7px;flex:none;border:solid var(--sea);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.filterBox>button[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+.filterChoices{position:absolute;right:0;top:calc(100% + 5px);z-index:20;width:100%;min-width:128px;padding:4px;background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px #152f311a;max-height:42vh;overflow:auto}
+.filterChoices button{border:0;border-radius:10px;min-height:44px}
+.filterChoices button[aria-pressed=true]{background:#edf5f2;color:var(--sea)}
+.filterChoices button[aria-pressed=true]:after{content:"✓"}
+.filterChoices button:focus-visible{outline:2px solid var(--sea);outline-offset:-2px}
