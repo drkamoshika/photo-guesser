@@ -106,6 +106,7 @@ function result(q,a){
   window.scrollTo(0,0)
   const [n,u]=fmt(a.d)
   $('main').innerHTML=`<div class="panel"><div class="score"><span class="tag">PHOTO GUESSER　/　${code(q)}</span>
+    <img src="${image(q,1)}" alt="問題写真" style="display:block;width:100%;height:clamp(120px,25dvh,245px);object-fit:contain;margin:12px auto 16px;border-radius:12px;background:#112628">
     正解までの距離<br><strong>${n}</strong> <b>${u}</b><br>
     <small>ヒント ${a.used} / ${q.hints.length}</small></div>
     <details id="detail"><summary>正解と回答位置を見る</summary><p></p><b style="color:#b83926">● 正解　${esc(q.place)}</b><br>
