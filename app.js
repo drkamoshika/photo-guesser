@@ -18,13 +18,14 @@ function difficulty(s){
   const n=1+[500,5000,25000,100000].filter(d=>s.median>=d).length
   return '難易度 '+'★'.repeat(n)+'☆'.repeat(5-n)+' · '+s.n+'人'
 }
-function discussion(q){
+function discussion(q,before=false){
   const host=$('discussion')
-  const url=api.replace('/questions','/comments')
-  host.innerHTML=`<summary>コメントを見る・書く</summary><div id="comments"></div>
+  const url=api.replace('/questions',before?'/before':'/comments')
+  host.innerHTML=`<summary>${before?'回答前':'回答後'}のコメントを見る・書く</summary>
+    <p><small>${before?'これから挑戦する人も読みます。答えや具体的な地名は書かないでください。':'推理の過程や答え合わせはこちらへ。'}</small></p><div id="comments"></div>
     <button class="plain" id="reloadComments">コメントを更新</button>
     <form id="commentForm"><label for="who">公開ニックネーム</label><input id="who" maxlength="32" required>
-    <label for="words">コメント</label><textarea id="words" maxlength="500" rows="3" required placeholder="何が決め手だった？"></textarea>
+    <label for="words">コメント</label><textarea id="words" maxlength="500" rows="3" required placeholder="${before?'写真の印象や出題者への質問など':'何が決め手だった？'}"></textarea>
     <label for="commentPass">共通の合言葉</label><input type="password" id="commentPass" required autocomplete="off">
     <p><small>名前とコメントはGitHubで一般公開されます。</small></p><button class="primary">コメントを公開する</button></form>`
   const area=$('comments'),form=$('commentForm'),who=$('who'),words=$('words'),secret=$('commentPass')
@@ -384,7 +385,8 @@ function play(q){
     <div id="clues" hidden class="notice"></div>
     <p id="how" class="muted" style="margin-top:12px">${help}</p>
     <div class="actions"><button id="toggle" class="primary">地図を開く →</button><button hidden class="primary" disabled id="send">ここで回答</button></div>
-    <p><small>${q.id==='demo'?'Photo · Tokumeigakarinoaoshima / CC0':date(q)}</small></p><div id="records"></div>`
+    <p><small>${q.id==='demo'?'Photo · Tokumeigakarinoaoshima / CC0':date(q)}</small></p>${q.id==='demo'?'':'<details id="discussion"></details>'}<div id="records"></div>`
+  if(q.id!=='demo')discussion(q,true)
   $('records').insertAdjacentHTML('beforebegin','<div id="manage"></div>')
   manage(q);leaderboard(q)
   if(read(q.id))$('records').insertAdjacentHTML('beforebegin',`<button onclick="go('result/${q.id}')">前回の結果を見る</button>`)
@@ -575,6 +577,7 @@ function create(old){
   <div class="map" id="pick"></div>
   <label for="place">正解の地名</label><input id="place" placeholder="例　秋田県横手市 横手駅西口" maxlength="120" required><small id="geoStatus" role="status"></small><br><small>国内の市区町村を自動入力 · Geolonia / 国土数値情報（行政区域）</small>
   <label for="hint1">ヒント（任意）</label>${[1,2,3].map(i=>`<input id="hint${i}" maxlength="160" placeholder="ヒント ${i}">`).join('')}
+  ${old?'':'<label for="intro">回答前のコメント（任意）</label><textarea id="intro" rows="2" maxlength="500" placeholder="例　看板に注目してみて！"></textarea><small>問題の公開と同時に、みんなが読めるコメント欄に投稿します。</small>'}
   <label for="note">解説・あとがき（任意）</label><textarea id="note" rows="4" maxlength="1500" placeholder="撮影時の話や、推理の手がかりなど"></textarea><small>アプリでは回答後に表示されます。</small>${old?'':'<label for="password">共通の合言葉</label><input type="password" id="password" required autocomplete="off">'}
   <div class="notice">写真・地名・正解座標はGitHubで一般公開され、履歴に残ります。写真の位置情報などのメタデータは取り除きます。</div>
   <button class="primary" id="post" disabled>${title}</button>
@@ -646,7 +649,7 @@ function create(old){
       const {photos,thumb}=await prepare()
       if(!e.target.isConnected)return
       const password=old?sessionAuthor.password:$('password').value
-      const body={id:old?.id,rev:old?.rev||0,action:old?'edit':'create',note:val('note'),author,place,lat:pin.lat,lng:pin.lng,hints:[1,2,3].map(i=>val('hint'+i)).filter(Boolean),photos,thumb,password}
+      const body={id:old?.id,rev:old?.rev||0,action:old?'edit':'create',intro:old?undefined:val('intro'),note:val('note'),author,place,lat:pin.lat,lng:pin.lng,hints:[1,2,3].map(i=>val('hint'+i)).filter(Boolean),photos,thumb,password}
       const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
       const q=await res.json()
       if(!res.ok){toast(q.error||'投稿に失敗しました');return}
