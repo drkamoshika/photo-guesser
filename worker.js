@@ -14,7 +14,11 @@ function distance(a,b){
   const h=Math.sin((a.lat-b.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((a.lng-b.lng)*r/2)**2
   return 12742000*Math.asin(Math.sqrt(Math.min(1,h)))
 }
-function score(d){return Math.max(0,1000-Math.round(200*Math.log10(1+Math.round(d)/100)))}
+function score(d,used=0){return Math.max(0,1000-Math.round(200*Math.log10(1+Math.round(d)/100))-100*used)}
+function ranked(rows){
+  for(const r of rows)r.points=score(r.d,r.used)
+  return rows.sort((a,b)=>Number(!!a.previous)-Number(!!b.previous)||b.points-a.points||a.d-b.d)
+}
 function stats(rows){
   const ds=rows.filter(r=>!r.previous).map(r=>r.d).sort((a,b)=>a-b)
   const n=ds.length
@@ -29,10 +33,11 @@ async function handle(req,env,git,path){
   const idOK=id=>typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id)
   const fail=(error,status=400)=>reply({error},status)
   if(req.method==='GET'){
-    if(path==='/')return reply({app:'photo-guesser',version:6})
+    if(path==='/')return reply({app:'photo-guesser',version:7})
     if(path==='/questions')return reply(await get('questions.json'))
     const id=url.searchParams.get('id')
-    if(['/scores','/comments','/before'].includes(path)&&idOK(id))return reply(await optional(path.slice(1)+'/'+id+'.json')||[])
+    if(path==='/scores'&&idOK(id))return reply(ranked(await optional('scores/'+id+'.json')||[]))
+    if(['/comments','/before'].includes(path)&&idOK(id))return reply(await optional(path.slice(1)+'/'+id+'.json')||[])
     return fail('Not found',404)
   }
   if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json')return fail('Invalid request',405)
@@ -62,7 +67,7 @@ async function handle(req,env,git,path){
   const pic=i=>'photos/'+id+'/'+i+'.jpg'
   const uploads=[]
   function rate(q,p){
-    p.d=Math.round(distance(q,p));p.points=score(p.d)
+    p.d=Math.round(distance(q,p));p.points=score(p.d,p.used)
   }
   for(let attempt=0;attempt<3;attempt++){
     const head=await git('/commits/main')
@@ -84,9 +89,9 @@ async function handle(req,env,git,path){
         const rows=await optional(scores,head.sha)||[]
         if(rows.some(r=>r.name===b.name.trim()))return fail('この名前の記録は登録済みです',409)
         const row={name:b.name.trim(),used:b.used}
-        row.d=Math.round(distance(q,b));row.points=score(row.d)
+        row.d=Math.round(distance(q,b));row.points=score(row.d,row.used)
         if(b.publishPin===true){row.lat=b.lat;row.lng=b.lng}
-        rows.push(row);rows.sort((a,b)=>a.d-b.d)
+        rows.push(row);ranked(rows)
         q.stats=stats(rows);changes.push(json(scores,rows));result=rows
       }else if(action==='delete'){
         for(let i=0;i<=q.count;i++)changes.push(blob(pic(i),null))
@@ -108,7 +113,7 @@ async function handle(req,env,git,path){
                 if(Number.isFinite(row.lat))rate(b,row)
                 else row.previous=true
               }
-              rows.sort((a,b)=>Number(!!a.previous)-Number(!!b.previous)||a.d-b.d)
+              ranked(rows)
               q.stats=stats(rows)
               changes.push(json(scores,rows))
             }
