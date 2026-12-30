@@ -12,8 +12,7 @@
     ],
     "count": 1,
     "created": "2026-12-30T08:18:20.144Z",
-    "number": 2,
-    "owner": "c3bcfeea15a97c66c6a9b57027e877056097f0eb64b57ae7c69710465dbfcc94"
+    "number": 2
   },
   {
     "id": "caa441ea-9c39-42af-b602-8c44a3e884d1",
@@ -27,7 +26,6 @@
     ],
     "count": 1,
     "created": "2026-12-30T00:37:03.892Z",
-    "number": 1,
-    "owner": "c3bcfeea15a97c66c6a9b57027e877056097f0eb64b57ae7c69710465dbfcc94"
+    "number": 1
   }
 ]
