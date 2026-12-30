@@ -40,9 +40,21 @@ input[type=file]{padding:20px;background:#edf5ef;border:1px dashed var(--sea)}
 #preview img{width:19%;aspect-ratio:1;object-fit:cover;border-radius:8px;margin-right:1%}
 .map{height:clamp(300px,50dvh,540px);border-radius:16px;isolation:isolate;background:#dae8e8}
 #stage,.playmap{height:clamp(300px,58dvh,700px);margin:12px 0}
-#stage{display:flex;overflow:auto;align-items:center;background:#112628;border-radius:16px}
-#stage img{width:100%;height:100%;object-fit:contain;flex:none}
-#stage.zoom img{width:220%;height:auto;align-self:flex-start}
+#stage{display:flex;flex-direction:column;overflow:hidden;background:#112628;border-radius:16px}
+#lens{position:relative;flex:1;min-height:0;width:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:zoom-in}
+#lens.panning{cursor:grab}
+#lens.panning:active{cursor:grabbing}
+#lens:focus-visible{outline:2px solid var(--orange);outline-offset:-3px}
+#photo{width:100%;height:100%;object-fit:contain;pointer-events:none;display:block;transform-origin:center}
+#zoomBar{display:flex;align-items:center;justify-content:center;gap:5px;background:#102123;color:white;width:100%;padding:6px}
+#zoomBar button{background:#233b3e;border:0;border-radius:10px;padding:0 10px;min-width:42px;height:42px;touch-action:manipulation;font-size:13px;white-space:nowrap}
+#zoomBar button:hover{background:#335254}
+#zoomBar #plus,#zoomBar #minus{font-size:22px;font-weight:400}
+#zoomBar #scale{font-size:13px;font-variant-numeric:tabular-nums;width:46px;text-align:center}
+#zoomBar #expand{margin-left:clamp(0px,2vw,18px)}
+#stage.wide{position:fixed;inset:0;height:100%;width:100%;margin:0;border-radius:0;z-index:2000;padding-bottom:env(safe-area-inset-bottom)}
+html:has(#stage.wide){overflow:hidden}
+@media(max-width:360px){#zoomBar{gap:3px}#zoomBar button{padding-inline:6px;min-width:38px}}
 [hidden]{display:none!important}
 details,.notice{background:#edf3ef;padding:14px;border-radius:14px;margin:16px 0}
 summary{font-weight:bold}
