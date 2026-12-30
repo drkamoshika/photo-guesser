@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#f8f8f3">
 <title>Photo Guesser | この写真、どこで撮った？</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css?v=flow8">
+<link rel="stylesheet" href="style.css?v=play9">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
-<script defer src="app.js?v=flow8"></script>
+<script defer src="app.js?v=play9"></script>
 </head>
 <body>
 <header><button class="plain logo" onclick="go()"><svg viewBox="0 0 34 38" aria-hidden="true"><path fill="#006f64" d="M17 38Q1 23 1 16a16 16 0 1 1 32 0Q33 23 17 38"/><circle cx="17" cy="16" r="10" fill="#fff"/><circle cx="17" cy="16" r="6" fill="#ffb56c"/></svg>Photo Guesser</button><button id="nav" class="plain"></button></header>
@@ -33,7 +33,7 @@
 <p>友達の写真を手がかりに、地図にピンを置こう。</p>
 <div class="actions"><button class="gold" onclick="go('list')">挑戦する　→</button><button onclick="go('new')">出題する　＋</button></div>
 </section>
-<aside class="rules" aria-label="ルール"><b>OK</b><span>Google検索や、文章でLLMに相談すること。</span><b>NG</b><span>問題の写真を画像対応AI（VLM）にアップして場所を聞くこと。</span></aside>
+<aside class="rules" aria-label="ルール"><b>得点</b><span>正解に近いほど高得点。満点は1,000点、ヒント1つで100点減点。</span><b>OK</b><span>Google検索や、文章でLLMに相談すること。</span><b>NG</b><span>問題の写真を画像対応AI（VLM）にアップして場所を聞くこと。</span></aside>
 </template>
 <div id="toast" hidden role="status"></div>
 </body>
