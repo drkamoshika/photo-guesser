@@ -22,7 +22,9 @@ async function share(q,text='この写真、どこで撮った？'){
     else{await navigator.clipboard.writeText(text+'\n'+url);toast('コピーしました')}
   }catch(e){if(e.name!=='AbortError')prompt('問題のリンク',url)}
 }
+let activeViewer
 function render(){
+  activeViewer?.destroy();activeViewer=null
   if(map){map.remove();map=null}
   window.scrollTo(0,0)
   const [route,id]=location.hash.slice(1).split('/')
@@ -64,24 +66,132 @@ function makeMap(id,choose){
   map.on('click',e=>point(e.latlng))
   return point
 }
+function photoViewer(){
+  const frame=$('stage'),box=$('lens'),img=$('photo'),points=new Map()
+  let z=1,x=0,y=0,fit=0,tap,pinch,lastTap=0,safari=0
+  const clamp=(v,n)=>Math.max(-n,Math.min(v,n))
+  function draw(){
+    const w=box.clientWidth,h=box.clientHeight
+    if(!w||!h)return
+    if(img.naturalWidth){
+      const f=Math.min(w/img.naturalWidth,h/img.naturalHeight)
+      if(fit&&fit!==f){x*=f/fit;y*=f/fit}
+      fit=f
+      x=clamp(x,Math.max(0,(img.naturalWidth*f*z-w)/2))
+      y=clamp(y,Math.max(0,(img.naturalHeight*f*z-h)/2))
+    }
+    img.style.transform=`translate3d(${x}px,${y}px,0) scale(${z})`
+    box.classList.toggle('panning',z>1)
+    $('scale').textContent=Number(z.toFixed(1))+'×'
+    $('minus').disabled=$('reset').disabled=z===1
+    $('plus').disabled=z===10
+  }
+  const zero={x:0,y:0}
+  function zoom(value,from=zero,to=from){
+    const next=Math.max(1,Math.min(10,value))
+    x=to.x+(x-from.x)*next/z
+    y=to.y+(y-from.y)*next/z
+    z=next;draw()
+  }
+  function pos(e){
+    const r=box.getBoundingClientRect()
+    return {x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2}
+  }
+  function pair(){
+    const [a,b=a]=points.values()
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
+  }
+  box.onpointerdown=e=>{
+    if(e.button!==0||points.size>=2)return
+    box.setPointerCapture(e.pointerId)
+    const p=pos(e)
+    points.set(e.pointerId,p)
+    tap=points.size===1?{...p,time:e.timeStamp}:null
+    if(!tap){lastTap=0;pinch={origin:pair(),z,x,y}}
+  }
+  box.onpointermove=e=>{
+    if(!points.has(e.pointerId))return
+    const old=pair(),p=pos(e)
+    points.set(e.pointerId,p)
+    const now=pair()
+    if(tap&&Math.hypot(p.x-tap.x,p.y-tap.y)>5)tap=null
+    if(points.size===2){
+      x=pinch.x;y=pinch.y;z=pinch.z
+      zoom(z*now.d/pinch.origin.d,pinch.origin,now)
+    }else zoom(z,old,now)
+  }
+  box.onpointerup=e=>{
+    if(!points.delete(e.pointerId))return
+    if(tap&&e.timeStamp-tap.time<400){
+      if(z===1)zoom(2.5,tap,zero)
+      else if(lastTap&&e.timeStamp-lastTap<320)zoom(1)
+      else zoom(z,tap,zero)
+      lastTap=e.timeStamp
+    }
+    tap=null
+  }
+  box.onpointercancel=box.onlostpointercapture=e=>{if(points.delete(e.pointerId))tap=null}
+  box.addEventListener('wheel',e=>{
+    e.preventDefault()
+    if(!safari)zoom(z*Math.exp(clamp(-e.deltaY*(e.deltaMode?0.07:e.ctrlKey?0.014:0.003),0.6)),pos(e))
+  },{passive:false})
+  // Safari trackpad gestures. Touchscreens already use two pointer events.
+  box.addEventListener('gesturestart',e=>{e.preventDefault();safari=z})
+  box.addEventListener('gesturechange',e=>{
+    e.preventDefault()
+    if(safari&&points.size===0)zoom(safari*e.scale,Number.isFinite(e.clientX)?pos(e):zero)
+  })
+  box.addEventListener('gestureend',e=>{e.preventDefault();safari=0})
+  $('plus').onclick=()=>zoom(z*1.5)
+  $('minus').onclick=()=>zoom(z/1.5)
+  $('reset').onclick=()=>zoom(1)
+  $('expand').onclick=()=>{
+    const wide=frame.classList.toggle('wide')
+    $('expand').textContent=wide?'閉じる':'全画面'
+    $('expand').setAttribute('aria-pressed',wide)
+    for(const el of document.querySelectorAll('header,main > :not(#stage)'))el.inert=wide
+    box.focus({preventScroll:true});draw()
+  }
+  frame.onkeydown=e=>{
+    if(e.key==='Escape'&&frame.classList.contains('wide'))$('expand').click()
+    else if(e.key==='+'||e.key==='=')zoom(z*1.5)
+    else if(e.key==='-')zoom(z/1.5)
+    else if(e.key==='0')zoom(1)
+    else if(e.key.startsWith('Arrow')){
+      x+=e.key==='ArrowLeft'?45:e.key==='ArrowRight'?-45:0
+      y+=e.key==='ArrowUp'?45:e.key==='ArrowDown'?-45:0
+      draw()
+    }else return
+    e.preventDefault()
+  }
+  const observer=new ResizeObserver(draw)
+  observer.observe(box)
+  img.onload=draw
+  return {reset(){fit=x=y=lastTap=0;zoom(1)},destroy(){observer.disconnect();document.querySelector('header').inert=false}}
+}
 function play(q){
+  const help=matchMedia('(pointer:coarse)').matches?'タップ・ピンチで拡大、ドラッグで移動。':'クリック・ホイールで拡大、ドラッグで移動。'
   let pin,used=0,i=1
   $('main').innerHTML=`<div class="row"><b>${code(q)} · ${esc(q.author)}</b><button id="link">問題を共有</button></div>
-    <div id="stage"><img id="photo" alt="問題写真"></div>
+    <div id="stage">
+      <div id="lens" tabindex="0" aria-label="問題写真の拡大と移動"><img id="photo" draggable="false" alt="問題写真"></div>
+      <div id="zoomBar"><button id="minus" aria-label="縮小">−</button><span id="scale">1×</span><button id="plus" aria-label="拡大">＋</button>
+      <button id="reset">全体</button><button id="expand" aria-pressed="false">全画面</button></div></div>
     <div id="guess" hidden class="map playmap"></div>
-    <div class="row" id="tools"><button id="zoom">拡大</button><button id="next">次の写真</button><button id="hint">ヒント</button></div>
+    <div class="row" id="tools"><button id="next">次の写真</button><button id="hint">ヒント</button></div>
     <div id="clues" hidden class="notice"></div>
-    <p id="how" class="muted" style="margin-top:12px">写真をタップで拡大。撮影した場所を選んでください。</p>
+    <p id="how" class="muted" style="margin-top:12px">${help}</p>
     <div class="actions"><button id="toggle" class="primary">地図を開く →</button><button hidden class="primary" disabled id="send">ここで回答</button></div>
     <p><small>${q.id==='demo'?'Photo · Tokumeigakarinoaoshima / CC0':date(q)}</small></p>`
   $('link').onclick=()=>share(q)
+  activeViewer=photoViewer()
   function show(){
-    $('stage').classList.remove('zoom');$('zoom').textContent='拡大'
+    activeViewer.reset()
     $('photo').src=image(q,i);$('next').hidden=q.count===1;$('next').textContent=i+' / '+q.count+'　次へ'
   }
   show()
   $('next').onclick=()=>{i=i%q.count+1;show()}
-  $('zoom').onclick=$('photo').onclick=()=>{$('zoom').textContent=$('stage').classList.toggle('zoom')?'縮小':'拡大'}
+
   function hints(){
     $('hint').disabled=used===q.hints.length;$('hint').textContent=q.hints.length?'ヒント '+used+'/'+q.hints.length:'ヒントなし'
     $('clues').hidden=!used;$('clues').innerHTML=q.hints.slice(0,used).map((h,j)=>`${j+1}. ${esc(h)}`).join('<br>')
@@ -92,14 +202,14 @@ function play(q){
     $('stage').hidden=$('tools').hidden=open;$('guess').hidden=$('send').hidden=!open
     $('toggle').textContent=open?'← 写真に戻る':'地図を開く →'
     $('toggle').classList.toggle('primary',!open)
-    $('how').textContent=open?'地図をタップしてピンを置き、ドラッグで調整できます。':'写真をタップで拡大できます。'
+    $('how').textContent=open?'地図をタップしてピンを置き、ドラッグで調整できます。':help
     if(open){if(!map)makeMap('guess',p=>{pin=p;$('send').disabled=false});else map.invalidateSize()}
   }
   $('send').onclick=()=>{
     if(!pin||!confirm('この位置で回答しますか？'))return
     const a={lat:pin.lat,lng:pin.lng,d:distance(q,pin),used}
     save(q.id,a)
-    history.pushState(null,'','#result/'+q.id);map.remove();map=null;result(q,a)
+    history.pushState(null,'','#result/'+q.id);map.remove();map=null;activeViewer?.destroy();activeViewer=null;result(q,a)
   }
 }
 function result(q,a){
