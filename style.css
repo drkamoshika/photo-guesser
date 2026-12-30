@@ -103,3 +103,25 @@ textarea{display:block;width:100%;padding:12px;border:1px solid #c9d5cf;border-r
 .difficulty{color:var(--sea);margin:5px 0}
 #ranking .difficulty{font-weight:600}
 a{color:var(--sea)}
+
+#questionHead{margin-bottom:12px}
+.identity{flex:1;min-width:0;overflow-wrap:anywhere}
+.identity small{display:block;font-size:12px}
+#questionHead button{min-height:44px}
+#more{width:44px;padding:0;letter-spacing:1px}
+#more[aria-expanded=true]{background:var(--ink);color:white}
+#manage{margin:12px 0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:white}
+#manage .actions{margin:0;max-width:none}
+#authorForm .actions{margin-top:12px}
+#previous{display:block;margin:8px auto;color:var(--sea);min-height:44px}
+.community{margin-top:22px;border-block:1px solid var(--line)}
+.community>details{margin:0;padding:0;background:none;border-radius:0}
+.community>details+details{border-top:1px solid var(--line)}
+.community summary{display:flex;align-items:center;justify-content:space-between;list-style:none;padding:16px 4px;font-size:16px}
+.community summary::-webkit-details-marker{display:none}
+.community summary:after{content:"";width:8px;height:8px;border:solid var(--sea);border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:6px}
+.community details[open] summary:after{transform:rotate(225deg)}
+.community details[open]{padding-bottom:18px}
+.community #records{max-width:none}
+.community #ranking{margin:12px 0;overflow-x:auto}
+#refresh{color:var(--sea)}
