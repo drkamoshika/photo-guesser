@@ -5,14 +5,39 @@ const image=(q,i)=>q.id==='demo'?'https://upload.wikimedia.org/wikipedia/commons
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const date=q=>q.created?new Date(q.created).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium',timeStyle:'short'})+' JST':'撮影地点を当ててみよう'
 const code=q=>q.id==='demo'?'練習問題':esc(q.author)+String(q.number||list.slice(list.indexOf(q)).filter(x=>x.author===q.author).length).padStart(2,'0')
-function score(d){return Math.max(0,1000-Math.round(200*Math.log10(1+Math.round(d)/100)))}
+function score(d,used=0){return Math.max(0,1000-Math.round(200*Math.log10(1+Math.round(d)/100))-100*used)}
+function ranked(rows){
+  for(const r of rows)r.points=score(r.d,r.used)
+  return rows.sort((a,b)=>Number(!!a.previous)-Number(!!b.previous)||b.points-a.points||a.d-b.d)
+}
 function stats(rows){
   const ds=rows.filter(r=>!r.previous).map(r=>r.d).sort((a,b)=>a-b)
   const n=ds.length
   return {n,median:n?(ds[Math.floor((n-1)/2)]+ds[Math.floor(n/2)])/2:null}
 }
-let sessionAuthor=null
-function isMine(q){return q.id!=='demo'&&sessionAuthor?.author===q.author}
+let player=read('username')||''
+function isMine(q){return q.id!=='demo'&&player===q.author}
+function key(q){return 'answer:'+player+':'+q.id}
+function answerFor(q){return read(key(q))||(read('legacyOwner')===player?read(q.id):null)}
+function identify(){
+  $('nav').hidden=true
+  $('main').innerHTML=`<form id="identity" class="panel">
+    <span class="tag">PHOTO GUESSER</span><h1>どんな名前で遊ぶ？</h1>
+    <label for="username">ユーザーネーム</label>
+    <input id="username" autocomplete="nickname" maxlength="32" placeholder="友達にわかる名前" required>
+    <p>出題・回答・コメントに共通の名前です。友達と違う名前を使ってください。</p>
+    <p><small>回答すると、名前・得点・ヒント数・地図に置いたピンがGitHubに自動公開されます。ランキングは各問題の初回のみ。練習問題は対象外です。</small></p>
+    <button class="primary">${player?'変更する':'はじめる'}</button>${player?'<button type="button" id="cancel">戻る</button>':''}</form>`
+  $('username').value=player||read('player')||read('author')||''
+  if(player)$('cancel').onclick=render
+  $('identity').onsubmit=e=>{
+    e.preventDefault()
+    const name=$('username').value.trim()
+    if(!name)return toast('名前を入力してください')
+    if(!read('legacyOwner'))save('legacyOwner',name)
+    player=name;save('username',name);render()
+  }
+}
 function difficulty(s){
   if(!s||s.n<3)return '難易度 集計中'
   const n=1+[500,5000,25000,100000].filter(d=>s.median>=d).length
@@ -21,14 +46,12 @@ function difficulty(s){
 function discussion(q,before=false){
   const host=$('discussion')
   const url=api.replace('/questions',before?'/before':'/comments')
-  host.innerHTML=`<summary>${before?'チャット':'回答後のコメントを見る・書く'}</summary>
-    <p><small>${before?'回答前の人も読めます。ネタバレは回答後のコメントへ。':'推理の過程や答え合わせはこちらへ。'}</small></p><div id="comments"></div>
-    <button class="plain" id="reloadComments">更新</button>
-    <form id="commentForm"><label for="who">公開ニックネーム</label><input id="who" maxlength="32" required>
-    <label for="words">${before?'メッセージ':'コメント'}</label><textarea id="words" maxlength="500" rows="3" required placeholder="${before?'写真の印象や出題者への質問など':'何が決め手だった？'}"></textarea>
-    <p><small>名前と内容はGitHubで一般公開されます。</small></p><button class="primary">${before?'送信':'コメントを公開する'}</button></form>`
-  const area=$('comments'),form=$('commentForm'),who=$('who'),words=$('words')
-  who.value=read('player')||read('author')||''
+  host.innerHTML=`${before?'<summary>チャット</summary>':'<h2>回答後のコメント</h2>'}
+    ${before?'<small>回答前の人も読めます。ネタバレは回答後のコメントへ。</small>':''}
+    <div id="comments"></div>
+    <form id="commentForm"><textarea aria-label="コメント" id="words" maxlength="500" rows="2" required placeholder="${before?'写真の印象や出題者への質問など':'どこが決め手だった？'}"></textarea>
+    <div class="row"><button type="button" class="plain" id="reloadComments">更新</button><button class="primary">送信</button></div></form>`
+  const area=$('comments'),form=$('commentForm'),words=$('words')
   let sequence=0
   function show(items){
     area.innerHTML=items.map(item=>`<article><b>${esc(item.name)}</b>　<small>${date(item)}</small><p class="words">${esc(item.text)}</p></article>`).join('')||(before?'<p>まだメッセージはありません。</p>':'<p>まだコメントはありません。</p>')
@@ -43,17 +66,18 @@ function discussion(q,before=false){
       if(sequence===seq)show(items)
     }catch{if(sequence===seq)area.textContent='コメントを取得できませんでした'}
   }
-  host.ontoggle=()=>{if(host.open)load()}
+  if(before)host.ontoggle=()=>{if(host.open)load()}
+  else load()
   $('reloadComments').onclick=load
   form.onsubmit=async e=>{
     e.preventDefault()
-    if(!words.value.trim()||!who.value.trim())return toast('名前とコメントを入力してください')
+    if(!words.value.trim())return toast('コメントを入力してください')
     form.inert=true
     try{
-      const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,name:who.value.trim(),text:words.value.trim()})})
+      const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,name:player,text:words.value.trim()})})
       const items=await res.json()
       if(!res.ok)return toast(items.error||'投稿できませんでした')
-      sequence++;save('player',who.value.trim());words.value='';show(items)
+      sequence++;words.value='';show(items)
     }catch{toast('コメントを更新して投稿状況を確認してください')}
     finally{form.inert=false}
   }
@@ -62,7 +86,7 @@ function resultMap(q,a){
   const detail=$('detail'),target=$('answer'),people=$('people')
   let rows=[],layer
   function draw(){
-    if(!detail.open||!target.isConnected)return
+    if(detail.hidden||!target.isConnected)return
     if(!layer){
       makeMap('answer')
       if(!map)return
@@ -95,43 +119,20 @@ function resultMap(q,a){
     const fit=()=>map.fitBounds(points,{padding:[35,35],maxZoom:17,animate:false})
     if(pins.length){
       const all=document.createElement('button');all.textContent='全員を表示';all.onclick=fit;people.prepend(all)
-    }else people.textContent='公開された回答ピンはまだありません。'
+    }
     fit()
   }
-  detail.ontoggle=draw
+  if($('privacy'))$('privacy').onclick=()=>{
+    detail.hidden=!detail.hidden
+    $('privacy').textContent=detail.hidden?'答え合わせに戻る':'スクショ用に結果だけ表示'
+    if(detail.hidden)window.scrollTo(0,0)
+    else draw()
+  }
+  draw()
   return data=>{rows=data;draw()}
 }
 function manage(q){
-  if(q.id==='demo')return
-  const host=$('manage'),menu=$('more')
-  function toggleMenu(open){
-    host.hidden=!open
-    menu.setAttribute('aria-expanded',String(open))
-  }
-  menu.onclick=()=>toggleMenu(host.hidden)
-  $('questionHead').onkeydown=e=>{
-    if(e.key==='Escape'&&!host.hidden){toggleMenu(false);menu.focus()}
-  }
-  if(isMine(q)){
-    host.innerHTML=`<div class="actions"><button id="edit">問題を編集・削除</button></div>`
-    $('edit').onclick=()=>go('edit/'+q.id)
-
-    return
-  }
-  host.innerHTML=`<b>出題者用</b>
-    <form id="authorForm"><label for="authorName">出題時のニックネーム</label>
-    <input required id="authorName" maxlength="32" placeholder="末尾の問題番号は不要です">
-    <div class="actions"><button value="edit">問題を編集・削除</button></div></form>`
-  const form=$('authorForm')
-  $('authorName').value=read('author')||read('player')||''
-  form.onsubmit=async e=>{
-    e.preventDefault()
-    const author=$('authorName').value.trim()
-    if(author!==q.author)return toast('出題時のニックネームを入力してください')
-    sessionAuthor={author}
-    save('author',author)
-    go('edit/'+q.id)
-  }
+  if(isMine(q))$('more').onclick=()=>go('edit/'+q.id)
 }
 async function removeQuestion(q){
   if(!isMine(q))return
@@ -139,7 +140,7 @@ async function removeQuestion(q){
   busy=true
   const form=$('form');form.inert=true
   try{
-    const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id:q.id,rev:q.rev||0,author:sessionAuthor.author})})
+    const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id:q.id,rev:q.rev||0,author:player})})
     const data=await res.json()
     if(!res.ok)return toast(data.error||'削除できませんでした')
     list=list.filter(x=>x.id!==q.id)
@@ -154,16 +155,17 @@ function leaderboard(q,a,onRows){
   const url=api.replace('/questions','/scores')
   host.innerHTML=`<div class="row">${onRows?'<h2>みんなの記録</h2>':'<button id="review">みんなの回答を見る</button>'}<button class="plain" id="refresh">更新</button></div>
     <div id="ranking"></div>
-    <small>1,000点満点。近いほど高得点で、ヒントは減点なし。同じ名前は最初の登録のみ。</small>`
+    <small>1,000点満点。近いほど高得点で、ヒント1つにつき−100点。初回の回答のみ集計。</small>`
   if(!onRows)$('review').onclick=()=>go('review/'+q.id)
   const board=$('ranking')
   let revision=0
   function show(rows){
     if(!host.isConnected)return
+    ranked(rows)
     q.stats=stats(rows)
     onRows?.(rows)
     board.innerHTML='<p class="difficulty">'+difficulty(q.stats)+(q.stats.n>=3?'　中央値 '+fmt(q.stats.median).join(' '):'')+'</p>'
-    board.innerHTML+=rows.length?`<table><thead><tr><th>順位</th><th>名前</th><th>得点</th><th>誤差</th><th>ヒント</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${r.previous?'修正前':rows.findIndex(x=>x.d===r.d)+1}</td><td>${esc(r.name)}</td><td><b>${Number(r.points)}</b></td><td>${fmt(r.d).join(' ')}</td><td>${Number(r.used)}</td></tr>`).join('')}</tbody></table>`:'<p>まだ記録はありません。</p>'
+    board.innerHTML+=rows.length?`<table><thead><tr><th>順位</th><th>名前</th><th>得点</th><th>誤差</th><th>ヒント</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${r.previous?'修正前':rows.findIndex(x=>x.points===r.points)+1}</td><td>${esc(r.name)}</td><td><b>${Number(r.points)}</b></td><td>${fmt(r.d).join(' ')}</td><td>${Number(r.used)}</td></tr>`).join('')}</tbody></table>`:'<p>まだ記録はありません。</p>'
   }
   async function load(){
     const id=++revision
@@ -175,29 +177,28 @@ function leaderboard(q,a,onRows){
       if(id===revision)show(rows)
     }catch{if(id===revision)board.textContent='記録を取得できません。更新を押してください。'}
   }
-  $('refresh').onclick=load;load()
-  if(!a)return
-  if(read('published:'+q.id)){host.insertAdjacentHTML('beforeend','<p>登録済みです。</p>');return}
-  host.insertAdjacentHTML('beforeend',`<details><summary>自分の記録を登録する</summary>
-    <form id="register"><label for="nickname">公開ニックネーム</label><input id="nickname" required maxlength="32">
-    <p><small>名前・得点・誤差・ヒント数がGitHubで公開されます。</small></p><label class="opt"><input id="publishPin" type="checkbox">回答地点も名前つきで地図とGitHubに公開する</label><p><small>オフなら座標は保存されません。</small></p>
-    <button class="primary">記録を公開する</button></form></details>`)
-  const form=$('register'),name=$('nickname')
-  name.value=read('player')||read('author')||''
-  form.onsubmit=async e=>{
-    e.preventDefault()
-    if(!name.value.trim())return toast('名前を入力してください')
-    const btn=form.querySelector('button'),player=name.value.trim()
-    btn.disabled=true
+  $('refresh').onclick=load
+  if(!a?.pending){load();return}
+  const status=$('sync'),refresh=$('refresh'),retry=$('retry')
+  async function submit(){
+    refresh.disabled=true;retry.hidden=true
+    status.textContent='記録を保存中…'
     try{
-      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,rev:q.rev||0,publishPin:$('publishPin').checked,name:player,lat:a.lat,lng:a.lng,used:a.used})})
-      const data=await r.json()
-      if(!r.ok)return toast(data.error||'登録できませんでした')
-      save('player',player);save('published:'+q.id,true)
-      revision++;show(data);form.parentElement.textContent='記録を登録しました。'
-    }catch{toast('通信を確認してください')}
-    finally{btn.disabled=false}
+      const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({id:q.id,rev:a.rev,name:a.name,lat:a.lat,lng:a.lng,used:a.used,publishPin:true})})
+      const data=await response.json()
+      const duplicate=response.status===409&&data.error?.includes('登録済み')
+      if(!response.ok&&!duplicate)throw Error(data.error||'記録を保存できませんでした')
+      a.pending=false;a.repeat=duplicate
+      if(read(a.key)?.token===a.token)save(a.key,a)
+      status.textContent=duplicate?'再挑戦のためランキングには初回の記録を表示します。':''
+      if(duplicate)load()
+      else show(data)
+    }catch(e){
+      status.textContent=e.message||'通信に失敗しました'
+      retry.hidden=false;load()
+    }finally{refresh.disabled=false}
   }
+  retry.onclick=submit;submit()
 }
 function distance(a,b){
   const r=Math.PI/180
@@ -221,6 +222,8 @@ function render(){
   activeViewer?.destroy();activeViewer=null
   if(map){map.remove();map=null}
   window.scrollTo(0,0)
+  if(!player)return identify()
+  $('nav').hidden=false
   const [route,id]=location.hash.slice(1).split('/')
   const q=[...list,sample].find(x=>x.id===id)
   $('nav').textContent=route?'ホームへ':'出題する ＋'
@@ -228,23 +231,27 @@ function render(){
   if(route==='new')return create()
   if(q&&isMine(q)&&route==='edit')return create(q)
   if(q&&q.id!=='demo'&&route==='review'){
-    if(read(q.id)||isMine(q)||confirm('正解の場所と回答後のコメントが表示されます。見ますか？'))return result(q,null)
+    if(answerFor(q)||isMine(q)||confirm('正解の場所と回答後のコメントが表示されます。見ますか？'))return result(q,null)
     history.replaceState(null,'','#q/'+q.id)
     return play(q)
   }
   if(q&&['q','edit'].includes(route))return play(q)
-  if(route==='result'&&q&&read(q.id))return result(q,read(q.id))
+  if(route==='result'&&q&&answerFor(q))return result(q,answerFor(q))
   if(route==='q')toast('問題を読み込めませんでした')
   const home=route!=='list'
   $('main').innerHTML=(home?$('cover').innerHTML:'<h1>挑戦する</h1>')+`
     <div class="row"><h2>${home?'最近の投稿':'問題一覧'}　<small>${list.length} 問</small></h2>
     ${home?'<button class="plain" onclick="go(\'list\')">すべて見る →</button>':'<select aria-label="絞り込み" id="filter"><option>すべて</option><option>未挑戦</option><option>挑戦済み</option></select>'}</div>
     <div id="cards" class="grid"></div>`
+  if(home){
+    $('main').insertAdjacentHTML('afterbegin','<div class="row profile"><b>'+esc(player)+'</b><button class="plain" id="rename">名前を変更</button></div>')
+    $('rename').onclick=identify
+  }
   function draw(){
     const f=$('filter')?.selectedIndex||0
-    const data=(home?list.slice(0,3):list).concat(sample).filter(q=>!f||!!read(q.id)===(f===2))
+    const data=(home?list.slice(0,3):list).concat(sample).filter(q=>!f||!!answerFor(q)===(f===2))
     $('cards').innerHTML=data.map(q=>{
-      const a=read(q.id)
+      const a=answerFor(q)
       if(a)a.d=distance(q,a)
       return `<button class="card" data-q="${esc(q.id)}"><img loading="lazy" alt="" src="${image(q,0)}"><span class="badge">${a?'挑戦済み · '+fmt(a.d).join(' '):q.id==='demo'?'DEMO':'未挑戦'}</span><section>${code(q)}${q.count>1?' · '+q.count+'枚':''}<small>${date(q)}</small>${q.id==='demo'?'':`<small class="difficulty">${difficulty(q.stats)}</small>`}</section></button>`
     }).join('')||'<p>該当する問題はありません。</p>'
@@ -373,12 +380,13 @@ function photoViewer(){
 }
 function play(q){
   const help=matchMedia('(pointer:coarse)').matches?'タップ・ピンチで拡大、ドラッグで移動。':'クリック・ホイールで拡大、ドラッグで移動。'
-  let pin,used=0,i=1
+  const hintKey='hint:'+key(q)+':'+(q.rev||0)
+  let pin,used=Math.min(read(hintKey)||0,q.hints.length),i=1
   $('main').innerHTML=`<div id="questionHead"><div class="row">
     <div class="identity"><b>${code(q)}</b>${q.id==='demo'?'':'<small>'+date(q)+'</small>'}</div>
     <button id="link">共有</button>
-    ${q.id==='demo'?'':'<button id="more" aria-label="出題者用の編集・削除" title="問題の編集・削除" aria-expanded="false" aria-controls="manage">•••</button>'}
-    </div><div id="manage" hidden></div></div>
+    ${isMine(q)?'<button id="more" aria-label="問題の編集・削除">編集</button>':''}
+    </div></div>
     ${q.intro?'<div class="words" style="margin:10px 0;padding:4px 12px;border-left:3px solid var(--sea)">'+esc(q.intro)+'</div>':''}
     <div id="stage">
       <div id="lens" tabindex="0" aria-label="問題写真の拡大と移動"><img id="photo" draggable="false" alt="問題写真"></div>
@@ -389,7 +397,7 @@ function play(q){
     <div id="clues" hidden class="notice"></div>
     <p id="how" class="muted" style="margin-top:12px">${help}</p>
     <div class="actions"><button id="toggle" class="primary">地図を開く →</button><button hidden class="primary" disabled id="send">ここで回答</button></div>
-    ${read(q.id)?'<button class="plain" id="previous">前回の結果を見る →</button>':''}
+    ${answerFor(q)?'<button class="plain" id="previous">前回の結果を見る →</button>':''}
     ${q.id==='demo'?'<small>Photo · Tokumeigakarinoaoshima / CC0</small>':
       '<section class="community"><details id="discussion"></details><details><summary>みんなの記録</summary><div id="records"></div></details></section>'}`
   if($('previous'))$('previous').onclick=()=>go('result/'+q.id)
@@ -404,10 +412,10 @@ function play(q){
   $('next').onclick=()=>{i=i%q.count+1;show()}
 
   function hints(){
-    $('hint').disabled=used===q.hints.length;$('hint').textContent=q.hints.length?'ヒント '+used+'/'+q.hints.length:'ヒントなし'
+    $('hint').disabled=used===q.hints.length;$('hint').textContent=q.hints.length?'ヒント '+used+'/'+q.hints.length+(used<q.hints.length?'（−100点）':''):'ヒントなし'
     $('clues').hidden=!used;$('clues').innerHTML=q.hints.slice(0,used).map((h,j)=>`${j+1}. ${esc(h)}`).join('<br>')
   }
-  hints();$('hint').onclick=()=>{used++;hints()}
+  hints();$('hint').onclick=()=>{used++;save(hintKey,used);hints()}
   $('toggle').onclick=()=>{
     const open=$('guess').hidden
     $('stage').hidden=$('tools').hidden=open;$('guess').hidden=$('send').hidden=!open
@@ -417,9 +425,10 @@ function play(q){
     if(open){if(!map)makeMap('guess',p=>{pin=p;$('send').disabled=false});else map.invalidateSize()}
   }
   $('send').onclick=()=>{
-    if(!pin||!confirm('この位置で回答しますか？'))return
+    if(!pin||!confirm(q.id==='demo'?'この位置で回答しますか？':player+' として回答しますか？初回の得点と回答ピンは自動公開されます。'))return
     const a={lat:pin.lat,lng:pin.lng,d:distance(q,pin),used}
-    save(q.id,a)
+    if(q.id!=='demo')Object.assign(a,{name:player,rev:q.rev||0,pending:true,key:key(q),token:crypto.randomUUID()})
+    save(key(q),a)
     history.pushState(null,'','#result/'+q.id);map.remove();map=null;activeViewer?.destroy();activeViewer=null;result(q,a)
   }
 }
@@ -430,22 +439,22 @@ function result(q,a){
   $('main').innerHTML=`<div class="panel"><div class="score"><span class="tag">PHOTO GUESSER　/　${code(q)}</span>
     <img src="${image(q,1)}" alt="問題写真" style="display:block;width:100%;height:clamp(120px,25dvh,245px);object-fit:contain;margin:12px auto 16px;border-radius:12px;background:#112628">
     ${a?`正解までの距離<br><strong>${n}</strong> <b>${u}</b><br>
-    <b style="font-size:18px;color:var(--sea)">${score(a.d)} 点</b>　<small>ヒント ${a.used} / ${Math.max(a.used,q.hints.length)}</small>`:'みんなの回答'}</div>
-    <details id="detail"><summary>正解とみんなの回答を見る</summary><p></p><b style="color:#b83926">● 正解　${esc(q.place)}</b><br>
-    ${q.lat.toFixed(5)}, ${q.lng.toFixed(5)}<br>${a?`<b style="color:#165ea0">● あなたの回答</b><br>${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}`:''}<p><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${q.lat},${q.lng}">Google マップで正解を開く ↗</a></p>
-    <div class="map" id="answer"></div><div id="people"></div></details>
-    ${q.note?'<details><summary>出題者のあとがき</summary><p class="words">'+esc(q.note)+'</p></details>':''}
-    <div class="actions"><button id="share">結果を共有</button><button class="primary" onclick="go('list')">次の問題へ</button></div>
-    <small id="shareNote">共有するのは距離と問題リンクだけです。</small><div id="records"></div>${q.id==='demo'?'':'<details id="discussion"></details>'}</div>`
+    <b class="points">${score(a.d,a.used)} 点</b>
+    ${a.used?'<small>ヒント '+a.used+'つ（−'+Math.min(score(a.d),100*a.used)+'点）</small>':''}`:'みんなの回答'}</div>
+    <div class="actions resultActions"><button id="share">${a?'結果を共有':'問題に戻る'}</button><button class="primary" onclick="go('list')">次の問題へ</button></div>
+    ${a?'<button class="plain" id="privacy">スクショ用に結果だけ表示</button>':''}
+    <div id="detail">
+      <div class="row"><h2>${esc(q.place)}</h2><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${q.lat},${q.lng}">Google マップ ↗</a></div>
+      <small><b style="color:#b83926">● 正解</b>　${a?'<b style="color:#165ea0">● あなた</b>　':''}<b style="color:#087957">● みんな</b></small>
+      <div class="map" id="answer"></div><div id="people"></div>
+      ${q.note?'<aside class="afterword"><b>'+esc(q.author)+' のあとがき</b><p class="words">'+esc(q.note)+'</p></aside>':''}
+      <small role="status" id="sync">${a?.repeat?'再挑戦のためランキングには初回の記録を表示します。':''}</small><button id="retry" hidden>再送する</button>
+      <div id="records"></div>${q.id==='demo'?'':'<section id="discussion"></section>'}
+    </div></div>`
   const showPins=resultMap(q,a)
   leaderboard(q,a,showPins)
   if(q.id!=='demo')discussion(q)
-  if(a)$('share').onclick=()=>share(q,'正解まで '+n+' '+u+'！')
-  else{
-    $('shareNote').hidden=true;$('share').textContent='問題に戻る'
-    $('share').onclick=()=>go('q/'+q.id)
-    $('detail').open=true
-  }
+  $('share').onclick=a?()=>share(q,'正解まで '+n+' '+u+'！'):()=>go('q/'+q.id)
 }
 async function encode(file,size,limit){
   const img=new Image(),url=URL.createObjectURL(file)
@@ -577,7 +586,6 @@ function create(old){
   <p><small>写真の上を斜めにドラッグして隠します。上の写真を選ぶと再編集できます。</small></p>
   <canvas id="maskCanvas"></canvas></section>
   <label for="intro">出題者のひとこと（任意）</label><textarea id="intro" rows="2" maxlength="500" placeholder="写真と一緒に、回答前から表示されます"></textarea>
-  <label for="author">ニックネーム</label><input id="author" maxlength="32" required>
   <label>正解の位置</label><p id="coords" class="muted">地図をタップしてピンを置いてください。</p>
   <div class="map" id="pick"></div>
   <label for="place">正解の地名</label><input id="place" placeholder="例　秋田県横手市 横手駅西口" maxlength="120" required><small id="geoStatus" role="status"></small><br><small>国内の市区町村を自動入力 · Geolonia / 国土数値情報（行政区域）</small>
@@ -586,13 +594,11 @@ function create(old){
   <div class="notice">写真・地名・正解座標はGitHubで一般公開され、履歴に残ります。写真の位置情報などのメタデータは取り除きます。</div>
   <button class="primary" id="post" disabled>${title}</button>
   ${old?'<button type="button" id="remove">問題を削除</button>':''}</form>`
-  $('author').value=read('author')||read('player')||''
   const ready=()=>{$('post').disabled=!pin||!prepare||busy}
   const lookup=autoPlace()
   const point=makeMap('pick',p=>{pin=p;autoPin=false;lookup(p);$('coords').textContent=p.lat.toFixed(6)+', '+p.lng.toFixed(6)+'　ピンを移動して調整できます';ready()})
   if(old){
     $('files').required=false
-    $('author').value=old.author;$('author').readOnly=true
     $('intro').value=old.intro||'';$('place').value=old.place;$('note').value=old.note||''
     old.hints.forEach((v,i)=>$('hint'+(i+1)).value=v)
     if(point){const p=L.latLng(old.lat,old.lng);map.setView(p,16);point(p);pin=p}
@@ -645,8 +651,8 @@ function create(old){
     e.preventDefault()
     if(!pin||!prepare||busy)return
     const val=id=>$(id).value.trim()
-    const author=val('author'),place=val('place')
-    if(!author||!place)return toast('地名とニックネームを入力してください')
+    const author=player,place=val('place')
+    if(!author||!place)return toast('地名を入力してください')
     if(!confirm(old?'変更を公開します。正解地点を動かすと共有ピンは再採点し、非公開の記録は修正前として残します。以前の写真もGitHub履歴に残ります。':'写真と正解位置を一般公開します。よろしいですか？'))return
     busy=true;ready();e.target.inert=true;$('post').textContent='公開中…'
     try{
@@ -656,8 +662,8 @@ function create(old){
       const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
       const q=await res.json()
       if(!res.ok){toast(q.error||'投稿に失敗しました');return}
-      sessionAuthor={author};save('author',author);if(old)list=list.map(v=>v.id===q.id?q:v);else list.unshift(q);busy=false
-      location.replace('#q/'+q.id);toast(old?'変更を保存しました':'公開しました。「問題を共有」から友達に送れます。')
+      if(old)list=list.map(v=>v.id===q.id?q:v);else list.unshift(q);busy=false
+      location.replace('#q/'+q.id);toast(old?'変更を保存しました':'公開しました。「共有」から友達に送れます。')
     }catch{toast('通信を確認し、問題一覧に反映されたか確認してください')}
     finally{busy=false;e.target.inert=false;if($('post')){$('post').textContent=title;ready()}}
   }
