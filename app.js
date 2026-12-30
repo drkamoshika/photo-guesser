@@ -6,17 +6,13 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const date=q=>q.created?new Date(q.created).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium',timeStyle:'short'})+' JST':'撮影地点を当ててみよう'
 const code=q=>q.id==='demo'?'練習問題':esc(q.author)+String(q.number||list.slice(list.indexOf(q)).filter(x=>x.author===q.author).length).padStart(2,'0')
 function score(d){return Math.max(0,1000-Math.round(200*Math.log10(1+Math.round(d)/100)))}
-async function fingerprint(key){
-  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
-  return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')
-}
 function stats(rows){
   const ds=rows.filter(r=>!r.previous).map(r=>r.d).sort((a,b)=>a-b)
   const n=ds.length
   return {n,median:n?(ds[Math.floor((n-1)/2)]+ds[Math.floor(n/2)])/2:null}
 }
-let ownerId=''
-function isMine(q){return !!ownerId&&q.owner===ownerId}
+let sessionAuthor=null
+function isMine(q){return q.id!=='demo'&&sessionAuthor?.author===q.author}
 function difficulty(s){
   if(!s||s.n<3)return `難易度 集計中（${s?.n||0}人）`
   const n=1+[500,5000,25000,100000].filter(d=>s.median>=d).length
@@ -106,19 +102,48 @@ function resultMap(q,a){
   return data=>{rows=data;draw()}
 }
 function manage(q){
-  if(!isMine(q))return
-  $('manage').innerHTML=`<div class="actions"><button id="review">回答地図・コメント</button><button id="edit">問題を編集</button></div>`
-  $('edit').onclick=()=>go('edit/'+q.id)
-  $('review').onclick=()=>go('review/'+q.id)
+  if(q.id==='demo')return
+  const host=$('manage')
+  if(isMine(q)){
+    host.innerHTML=`<div class="actions"><button id="review">回答地図・コメント</button><button id="edit">問題を編集・削除</button></div>`
+    $('edit').onclick=()=>go('edit/'+q.id)
+    $('review').onclick=()=>go('review/'+q.id)
+    return
+  }
+  host.innerHTML=`<details><summary>出題者メニュー</summary>
+    <form id="authorForm"><label for="authorName">出題時のニックネーム</label>
+    <input required id="authorName" maxlength="32" placeholder="末尾の問題番号は不要です">
+    <label for="authorPass">共通の合言葉</label><input required type="password" id="authorPass" autocomplete="off">
+    <div class="actions"><button value="review">回答地図・コメント</button><button value="edit">問題を編集・削除</button></div></form></details>`
+  const form=$('authorForm')
+  $('authorName').value=read('author')||read('player')||''
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(form.inert)return
+    const author=$('authorName').value.trim(),password=$('authorPass').value
+    if(author!==q.author)return toast('出題時のニックネームを入力してください')
+    const route=e.submitter?.value||'review'
+    form.inert=true
+    try{
+      const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify',id:q.id,author,password})})
+      const data=await res.json()
+      if(!form.isConnected)return
+      if(!res.ok||!data.ok)return toast(data.error||'確認できませんでした')
+      sessionAuthor={author,password}
+      save('author',author)
+      go(route+'/'+q.id)
+    }catch{toast('通信に失敗しました。もう一度お試しください')}
+    finally{form.inert=false}
+  }
 }
 async function removeQuestion(q){
-  const password=$('password').value
+  const password=sessionAuthor?.password
   if(!password)return toast('投稿用の合言葉を入力してください')
   if(busy||!confirm('写真・問題・全員の記録とコメントを一覧から削除します。GitHubの過去の履歴には残ります。削除しますか？'))return
   busy=true
   const form=$('form');form.inert=true
   try{
-    const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id:q.id,rev:q.rev||0,key:read('editorKey'),password})})
+    const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id:q.id,rev:q.rev||0,author:sessionAuthor.author,password})})
     const data=await res.json()
     if(!res.ok)return toast(data.error||'削除できませんでした')
     list=list.filter(x=>x.id!==q.id)
@@ -207,14 +232,14 @@ function render(){
   if(route==='new')return create()
   if(q&&isMine(q)&&route==='edit')return create(q)
   if(q&&isMine(q)&&route==='review')return result(q,null)
-  if(route==='q'&&q)return play(q)
+  if(q&&['q','edit','review'].includes(route))return play(q)
   if(route==='result'&&q&&read(q.id))return result(q,read(q.id))
   if(route==='q')toast('問題を読み込めませんでした')
   const home=route!=='list'
   $('main').innerHTML=(home?$('cover').innerHTML:'<h1>挑戦する</h1>')+`
     <div class="row"><h2>${home?'最近の投稿':'問題一覧'}　<small>${list.length} 問</small></h2>
     ${home?'<button class="plain" onclick="go(\'list\')">すべて見る →</button>':'<select aria-label="絞り込み" id="filter"><option>すべて</option><option>未挑戦</option><option>挑戦済み</option></select>'}</div>
-    <div id="cards" class="grid"></div><p style="margin-top:25px"><a href="editor.html">編集端末の設定・引き継ぎ</a></p>`
+    <div id="cards" class="grid"></div>`
   function draw(){
     const f=$('filter')?.selectedIndex||0
     const data=(home?list.slice(0,3):list).concat(sample).filter(q=>!f||!!read(q.id)===(f===2))
@@ -550,7 +575,7 @@ function create(old){
   <div class="map" id="pick"></div>
   <label for="place">正解の地名</label><input id="place" placeholder="例　秋田県横手市 横手駅西口" maxlength="120" required><small id="geoStatus" role="status"></small><br><small>国内の市区町村を自動入力 · Geolonia / 国土数値情報（行政区域）</small>
   <label for="hint1">ヒント（任意）</label>${[1,2,3].map(i=>`<input id="hint${i}" maxlength="160" placeholder="ヒント ${i}">`).join('')}
-  <label for="note">解説・あとがき（任意）</label><textarea id="note" rows="4" maxlength="1500" placeholder="撮影時の話や、推理の手がかりなど"></textarea><small>アプリでは回答後に表示されます。</small><label for="password">投稿用の合言葉</label><input type="password" id="password" required autocomplete="off">
+  <label for="note">解説・あとがき（任意）</label><textarea id="note" rows="4" maxlength="1500" placeholder="撮影時の話や、推理の手がかりなど"></textarea><small>アプリでは回答後に表示されます。</small>${old?'':'<label for="password">共通の合言葉</label><input type="password" id="password" required autocomplete="off">'}
   <div class="notice">写真・地名・正解座標はGitHubで一般公開され、履歴に残ります。写真の位置情報などのメタデータは取り除きます。</div>
   <button class="primary" id="post" disabled>${title}</button>
   ${old?'<button type="button" id="remove">問題を削除</button>':''}</form>`
@@ -620,22 +645,19 @@ function create(old){
     try{
       const {photos,thumb}=await prepare()
       if(!e.target.isConnected)return
-      let key=read('editorKey')
-      if(!key&&!old){key=crypto.randomUUID()+crypto.randomUUID();save('editorKey',key)}
-      if(!key||read('editorKey')!==key)return toast('編集キーを保存できません。ブラウザ設定を確認してください')
-      ownerId=await fingerprint(key)
-      const body={key,id:old?.id,rev:old?.rev||0,action:old?'edit':'create',note:val('note'),author,place,lat:pin.lat,lng:pin.lng,hints:[1,2,3].map(i=>val('hint'+i)).filter(Boolean),photos,thumb,password:$('password').value}
+      const password=old?sessionAuthor.password:$('password').value
+      const body={id:old?.id,rev:old?.rev||0,action:old?'edit':'create',note:val('note'),author,place,lat:pin.lat,lng:pin.lng,hints:[1,2,3].map(i=>val('hint'+i)).filter(Boolean),photos,thumb,password}
       const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
       const q=await res.json()
       if(!res.ok){toast(q.error||'投稿に失敗しました');return}
-      save('author',author);if(old)list=list.map(v=>v.id===q.id?q:v);else list.unshift(q);busy=false
+      sessionAuthor={author,password};save('author',author);if(old)list=list.map(v=>v.id===q.id?q:v);else list.unshift(q);busy=false
       location.replace('#q/'+q.id);toast(old?'変更を保存しました':'公開しました。「問題を共有」から友達に送れます。')
     }catch{toast('通信を確認し、問題一覧に反映されたか確認してください')}
     finally{busy=false;e.target.inert=false;if($('post')){$('post').textContent=title;ready()}}
   }
 }
 async function start(){
-  if(read('editorKey'))ownerId=await fingerprint(read('editorKey'))
+  try{localStorage.removeItem('pg:editorKey')}catch{}
   for(const url of [api,'questions.json']){
     try{
       const res=await fetch(url,{cache:'no-store'})
