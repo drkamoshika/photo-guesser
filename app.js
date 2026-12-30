@@ -14,9 +14,9 @@ function stats(rows){
 let sessionAuthor=null
 function isMine(q){return q.id!=='demo'&&sessionAuthor?.author===q.author}
 function difficulty(s){
-  if(!s||s.n<3)return `難易度 集計中（${s?.n||0}人）`
+  if(!s||s.n<3)return '難易度 集計中'
   const n=1+[500,5000,25000,100000].filter(d=>s.median>=d).length
-  return '難易度 '+'★'.repeat(n)+'☆'.repeat(5-n)+' · '+s.n+'人'
+  return '難易度 '+'★'.repeat(n)+'☆'.repeat(5-n)
 }
 function discussion(q,before=false){
   const host=$('discussion')
@@ -105,15 +105,15 @@ function manage(q){
   if(q.id==='demo')return
   const host=$('manage')
   if(isMine(q)){
-    host.innerHTML=`<div class="actions"><button id="review">回答地図・コメント</button><button id="edit">問題を編集・削除</button></div>`
+    host.innerHTML=`<div class="actions"><button id="edit">問題を編集・削除</button></div>`
     $('edit').onclick=()=>go('edit/'+q.id)
-    $('review').onclick=()=>go('review/'+q.id)
+
     return
   }
   host.innerHTML=`<details><summary>出題者メニュー</summary>
     <form id="authorForm"><label for="authorName">出題時のニックネーム</label>
     <input required id="authorName" maxlength="32" placeholder="末尾の問題番号は不要です">
-    <div class="actions"><button value="review">回答地図・コメント</button><button value="edit">問題を編集・削除</button></div></form></details>`
+    <div class="actions"><button value="edit">問題を編集・削除</button></div></form></details>`
   const form=$('authorForm')
   $('authorName').value=read('author')||read('player')||''
   form.onsubmit=async e=>{
@@ -122,7 +122,7 @@ function manage(q){
     if(author!==q.author)return toast('出題時のニックネームを入力してください')
     sessionAuthor={author}
     save('author',author)
-    go((e.submitter?.value||'review')+'/'+q.id)
+    go('edit/'+q.id)
   }
 }
 async function removeQuestion(q){
@@ -145,8 +145,10 @@ function leaderboard(q,a,onRows){
   if(q.id==='demo')return
   const url=api.replace('/questions','/scores')
   host.innerHTML=`<div class="row"><h2>みんなの記録</h2><button class="plain" id="refresh">更新</button></div>
+    ${onRows?'':'<div class="actions"><button id="review">みんなの回答を見る</button></div>'}
     <div id="ranking"></div>
     <small>1,000点満点。近いほど高得点で、ヒントは減点なし。同じ名前は最初の登録のみ。</small>`
+  if(!onRows)$('review').onclick=()=>go('review/'+q.id)
   const board=$('ranking')
   let revision=0
   function show(rows){
@@ -218,8 +220,12 @@ function render(){
   $('nav').onclick=()=>go(route?'':'new')
   if(route==='new')return create()
   if(q&&isMine(q)&&route==='edit')return create(q)
-  if(q&&isMine(q)&&route==='review')return result(q,null)
-  if(q&&['q','edit','review'].includes(route))return play(q)
+  if(q&&q.id!=='demo'&&route==='review'){
+    if(read(q.id)||isMine(q)||confirm('正解の場所と回答後のコメントが表示されます。見ますか？'))return result(q,null)
+    history.replaceState(null,'','#q/'+q.id)
+    return play(q)
+  }
+  if(q&&['q','edit'].includes(route))return play(q)
   if(route==='result'&&q&&read(q.id))return result(q,read(q.id))
   if(route==='q')toast('問題を読み込めませんでした')
   const home=route!=='list'
@@ -413,7 +419,7 @@ function result(q,a){
   $('main').innerHTML=`<div class="panel"><div class="score"><span class="tag">PHOTO GUESSER　/　${code(q)}</span>
     <img src="${image(q,1)}" alt="問題写真" style="display:block;width:100%;height:clamp(120px,25dvh,245px);object-fit:contain;margin:12px auto 16px;border-radius:12px;background:#112628">
     ${a?`正解までの距離<br><strong>${n}</strong> <b>${u}</b><br>
-    <b style="font-size:18px;color:var(--sea)">${score(a.d)} 点</b>　<small>ヒント ${a.used} / ${Math.max(a.used,q.hints.length)}</small>`:'出題者用の回答一覧'}</div>
+    <b style="font-size:18px;color:var(--sea)">${score(a.d)} 点</b>　<small>ヒント ${a.used} / ${Math.max(a.used,q.hints.length)}</small>`:'みんなの回答'}</div>
     <details id="detail"><summary>正解とみんなの回答を見る</summary><p></p><b style="color:#b83926">● 正解　${esc(q.place)}</b><br>
     ${q.lat.toFixed(5)}, ${q.lng.toFixed(5)}<br>${a?`<b style="color:#165ea0">● あなたの回答</b><br>${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}`:''}<p><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${q.lat},${q.lng}">Google マップで正解を開く ↗</a></p>
     <div class="map" id="answer"></div><div id="people"></div></details>
