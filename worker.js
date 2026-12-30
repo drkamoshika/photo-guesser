@@ -9,6 +9,39 @@ const reply = (data,status=200) => Response.json(data,{headers,status});
 const valid = (s,n) => typeof s==='string' && s.trim() && s.length<=n;
 const coord = (a,b) => Number.isFinite(a)&&Math.abs(a)<=b;
 
+function distance(a,b){
+  const r=Math.PI/180
+  const h=Math.sin((a.lat-b.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((a.lng-b.lng)*r/2)**2
+  return 12742000*Math.asin(Math.sqrt(Math.min(1,h)))
+}
+function score(d){return Math.max(0,1000-Math.round(200*Math.log10(1+Math.round(d)/100)))}
+async function scores(req,git,env){
+  const {id,name,password,lat,lng,used}=await req.json()
+  if(!env.APP_PASSWORD||password!==env.APP_PASSWORD)return reply({error:'合言葉が違います'},403)
+  if(!valid(name,32)||!coord(lat,85.05113)||!coord(lng,180)||!Number.isInteger(used)||used<0)return reply({error:'入力を確認してください'},400)
+  const q=(await git('/contents/questions.json?ref=main',undefined,'GET',true)).find(q=>q.id===id)
+  if(!q||used>q.hints.length)return reply({error:'問題を確認できません'},400)
+  const path='/contents/scores/'+q.id+'.json'
+  const d=distance(q,{lat,lng})
+  const row={name:name.trim(),d:Math.round(d),points:score(d),used}
+  for(let i=0;i<3;i++){
+    let sha,rows=[]
+    try{
+      const file=await git(path+'?ref=main')
+      sha=file.sha
+      rows=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(file.content),c=>c.charCodeAt(0))))
+    }catch(e){if(e.message!=='404')throw e}
+    if(rows.some(r=>r.name===row.name))return reply({error:'この名前は登録済みです。初回の記録を残しています。'},409)
+    rows.push(row)
+    rows.sort((a,b)=>a.d-b.d)
+    const content=btoa(encodeURIComponent(JSON.stringify(rows)).replace(/%([0-9A-F]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))))
+    try{
+      await git(path,{message:'Record result for '+q.id,content,sha,branch:'main'},'PUT')
+      return reply(rows,201)
+    }catch(e){if(!['409','422'].includes(e.message))throw e}
+  }
+  return reply({error:'同時登録のため、もう一度お試しください'},409)
+}
 export default {
   async fetch(req,env) {
     if(req.method==='OPTIONS') return new Response(null,{headers});
@@ -25,7 +58,14 @@ export default {
       return r.json();
     }
     try {
-      if(req.method==='GET' && path==='/') return reply({app:'photo-guesser',version:1});
+      if(req.method==='GET' && path==='/') return reply({app:'photo-guesser',version:2});
+      if(path==='/scores'&&req.method==='POST'&&req.headers.get('Content-Type')==='application/json'&&Number(req.headers.get('Content-Length'))<4096)return await scores(req,git,env)
+      if(path==='/scores'&&req.method==='GET'){
+        const id=new URL(req.url).searchParams.get('id')
+        if(!/^[0-9a-f-]{36}$/.test(id))return reply({},400)
+        try{return reply(await git('/contents/scores/'+id+'.json?ref=main',undefined,'GET',true))}
+        catch(e){if(e.message==='404')return reply([]);throw e}
+      }
       if(path!=='/questions') return reply({error:'Not found'},404);
       if(req.method==='GET') return reply(await git('/contents/questions.json?ref=main',undefined,'GET',true));
       if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json') return reply({},405);
@@ -49,6 +89,7 @@ export default {
       for(let attempt=0;attempt<3;attempt++){
         const head=await git('/commits/main');
         const list=await git('/contents/questions.json?ref='+head.sha,undefined,'GET',true);
+        q.number=list.filter(item=>item.author===author).length+1
         const index=await git('/git/blobs',{content:JSON.stringify([q,...list],null,2),encoding:'utf-8'});
         const tree=await git('/git/trees',{base_tree:head.commit.tree.sha,tree:[...files,entry('questions.json',index.sha)]});
         const commit=await git('/git/commits',{message:'Add photo question '+id,tree:tree.sha,parents:[head.sha]});
