@@ -29,7 +29,7 @@ async function handle(req,env,git,path){
   const idOK=id=>typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id)
   const fail=(error,status=400)=>reply({error},status)
   if(req.method==='GET'){
-    if(path==='/')return reply({app:'photo-guesser',version:5})
+    if(path==='/')return reply({app:'photo-guesser',version:6})
     if(path==='/questions')return reply(await get('questions.json'))
     const id=url.searchParams.get('id')
     if(['/scores','/comments','/before'].includes(path)&&idOK(id))return reply(await optional(path.slice(1)+'/'+id+'.json')||[])
@@ -38,12 +38,7 @@ async function handle(req,env,git,path){
   if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json')return fail('Invalid request',405)
   if(+req.headers.get('Content-Length')>(path==='/questions'?9550000:8192))return fail('容量が大きすぎます',413)
   const b=await req.json()
-  if(!env.APP_PASSWORD||b.password!==env.APP_PASSWORD)return fail('合言葉が違います',403)
-  if(path==='/questions'&&b.action==='verify'){
-    const q=(await get('questions.json')).find(item=>item.id===b.id)
-    if(!q||!valid(b.author,32)||q.author!==b.author.trim())return fail('出題時のニックネームと一致しません',403)
-    return reply({ok:true})
-  }
+  if(!['/questions','/before','/comments','/scores'].includes(path))return fail('Not found',404)
   const action=path==='/questions'?(b.action||'create'):path.slice(1)
   if(!['create','edit','delete','comments','before','scores'].includes(action))return fail('不明な操作')
   const id=action==='create'?crypto.randomUUID():b.id
@@ -56,7 +51,7 @@ async function handle(req,env,git,path){
   if(changing&&action!=='delete'){
     if(!valid(b.place,120)||!coord(b.lat,85.05113)||!coord(b.lng,180)||!Array.isArray(b.hints)||b.hints.length>3||!b.hints.every(h=>valid(h,160))||typeof b.note!=='string'||b.note.length>1500)return fail('地名・ピン・ヒント・解説を確認してください')
   }
-  if(action==='create' && b.intro!==undefined && (typeof b.intro!=='string'||b.intro.length>500))return fail('回答前のコメントは500文字以内で入力してください')
+  if(changing && b.intro!==undefined && (typeof b.intro!=='string'||b.intro.length>500))return fail('ひとことは500文字以内で入力してください')
   if((action==='comments'||action==='before')&&!valid(b.text,500))return fail('コメントは1〜500文字で入力してください')
   if(action==='scores'&&(!coord(b.lat,85.05113)||!coord(b.lng,180)||!Number.isInteger(b.used)||b.used<0))return fail('回答を確認してください')
   const jpeg=(x,n)=>typeof x==='string'&&x.length<=n&&x.startsWith('/9j/')&&x.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(x)
@@ -105,7 +100,6 @@ async function handle(req,env,git,path){
           const number=Math.max(counters.get(author)||0,...all.filter(x=>x.author===author).map(x=>x.number||0))+1
           counters.set(author,number);changes.push(json('numbers.json',[...counters]))
           q={id,number,author,created:now,count:0};all.unshift(q)
-          if(b.intro?.trim())changes.push(json(before,[{name:author,text:b.intro.trim(),created:now}]))
         }else{
           if(q.lat!==b.lat||q.lng!==b.lng){
             const rows=await optional(scores,head.sha)
@@ -130,7 +124,7 @@ async function handle(req,env,git,path){
           for(let i=b.photos.length+1;i<=q.count;i++)changes.push(blob(pic(i),null))
           q.count=b.photos.length;q.photoRev=crypto.randomUUID()
         }
-        Object.assign(q,{place:b.place.trim(),lat:b.lat,lng:b.lng,hints:b.hints,note:b.note.trim(),rev:(q.rev||0)+1})
+        Object.assign(q,{intro:(b.intro??q.intro??'').trim(),place:b.place.trim(),lat:b.lat,lng:b.lng,hints:b.hints,note:b.note.trim(),rev:(q.rev||0)+1})
         result=q
       }
       changes.push(json('questions.json',all))
