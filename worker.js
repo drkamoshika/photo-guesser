@@ -19,6 +19,9 @@ function ranked(rows){
   for(const r of rows)r.points=score(r.d,r.used)
   return rows.sort((a,b)=>Number(!!a.previous)-Number(!!b.previous)||b.points-a.points||a.d-b.d)
 }
+function leaders(rows){
+  return rows.filter(r=>!r.previous).slice(0,3).map(({name,points})=>({name,points}))
+}
 function stats(rows){
   const ds=rows.filter(r=>!r.previous).map(r=>r.d).sort((a,b)=>a-b)
   const n=ds.length
@@ -33,7 +36,7 @@ async function handle(req,env,git,path){
   const idOK=id=>typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id)
   const fail=(error,status=400)=>reply({error},status)
   if(req.method==='GET'){
-    if(path==='/')return reply({app:'photo-guesser',version:8})
+    if(path==='/')return reply({app:'photo-guesser',version:9})
     if(path==='/questions')return reply(await get('questions.json'))
     const id=url.searchParams.get('id')
     if(path==='/scores'&&idOK(id))return reply(ranked(await optional('scores/'+id+'.json')||[]))
@@ -83,7 +86,8 @@ async function handle(req,env,git,path){
       const thread=action==='before'?before:comments
       const items=await optional(thread,head.sha)||[]
       items.push({name:b.name.trim(),text:b.text.trim(),created:now})
-      changes.push(json(thread,items));result=items
+      q[action+'Count']=items.length
+      changes.push(json(thread,items),json('questions.json',all));result=items
     }else{
       if(action==='scores'){
         if(b.used>q.hints.length)return fail('ヒント数を確認してください')
@@ -93,7 +97,7 @@ async function handle(req,env,git,path){
         row.d=Math.round(distance(q,b));row.points=score(row.d,row.used)
         if(b.publishPin===true){row.lat=b.lat;row.lng=b.lng}
         rows.push(row);ranked(rows)
-        q.stats=stats(rows);changes.push(json(scores,rows));result=rows
+        q.top=leaders(rows);q.stats=stats(rows);changes.push(json(scores,rows));result=rows
       }else if(action==='delete'){
         for(let i=0;i<=q.count;i++)changes.push(blob(pic(i),null))
         for(const file of [scores,comments,before])if(await optional(file,head.sha))changes.push(blob(file,null))
@@ -105,7 +109,7 @@ async function handle(req,env,git,path){
           const counters=new Map(await optional('numbers.json',head.sha)||[])
           const number=Math.max(counters.get(author)||0,...all.filter(x=>x.author===author).map(x=>x.number||0))+1
           counters.set(author,number);changes.push(json('numbers.json',[...counters]))
-          q={id,number,author,created:now,count:0};all.unshift(q)
+          q={id,number,author,top:[],beforeCount:0,commentsCount:0,created:now,count:0};all.unshift(q)
         }else{
           if(q.lat!==b.lat||q.lng!==b.lng){
             const rows=await optional(scores,head.sha)
@@ -115,7 +119,7 @@ async function handle(req,env,git,path){
                 else row.previous=true
               }
               ranked(rows)
-              q.stats=stats(rows)
+              q.top=leaders(rows);q.stats=stats(rows)
               changes.push(json(scores,rows))
             }
           }
