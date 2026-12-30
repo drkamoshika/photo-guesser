@@ -10,6 +10,19 @@ function ranked(rows){
   for(const r of rows)r.points=score(r.d,r.used)
   return rows.sort((a,b)=>Number(!!a.previous)-Number(!!b.previous)||b.points-a.points||a.d-b.d)
 }
+function leaders(rows){
+  return rows.filter(r=>!r.previous).slice(0,3).map(({name,points})=>({name,points}))
+}
+function commentBadge(q){
+  const n=(q.beforeCount||0)+(q.commentsCount||0)
+  return n?`<span class="chatCount" aria-label="コメント合計${n}件"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10q3 0 3 3v6q0 3-3 3H9l-5 3v-3q-2 0-2-3V6q0-3 3-3Z"/></svg>${n}</span>`:''
+}
+function topThree(q){
+  if(!q.top?.length)return ''
+  return '<div class="podium"><small>TOP 3</small>'+q.top.slice(0,3).map(row=>
+    `<div><i>${q.top.findIndex(r=>r.points===row.points)+1}</i><span>${esc(row.name)}</span><b>${Number(row.points)}<em>点</em></b></div>`
+  ).join('')+'</div>'
+}
 function stats(rows){
   const ds=rows.filter(r=>!r.previous).map(r=>r.d).sort((a,b)=>a-b)
   const n=ds.length
@@ -56,6 +69,7 @@ function discussion(q,before=false){
   const area=$('comments'),form=$('commentForm'),words=$('words')
   let sequence=0
   function show(items){
+    q[before?'beforeCount':'commentsCount']=items.length
     area.innerHTML=items.map(item=>`<article><b>${esc(item.name)}</b>　<small>${date(item)}</small><p class="words">${esc(item.text)}</p></article>`).join('')||(before?'<p>まだメッセージはありません。</p>':'<p>まだコメントはありません。</p>')
   }
   async function load(){
@@ -164,7 +178,7 @@ function leaderboard(q,a,onRows){
   function show(rows){
     if(!host.isConnected)return
     ranked(rows)
-    q.stats=stats(rows)
+    q.top=leaders(rows);q.stats=stats(rows)
     onRows?.(rows)
     board.innerHTML=onRows?'<p class="difficulty">'+difficulty(q)+(q.stats.n>=3?'　中央値 '+fmt(q.stats.median).join(' '):'')+'</p>':''
     board.innerHTML+=rows.length?`<table><thead><tr><th>順位</th><th>名前</th><th>得点</th><th>誤差</th><th>ヒント</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${r.previous?'修正前':rows.findIndex(x=>x.points===r.points)+1}</td><td>${esc(r.name)}</td><td><b>${Number(r.points)}</b></td><td>${fmt(r.d).join(' ')}</td><td>${Number(r.used)}</td></tr>`).join('')}</tbody></table>`:'<p>まだ記録はありません。</p>'
@@ -221,6 +235,7 @@ async function share(q,text='この写真、どこで撮った？'){
 }
 let activeViewer
 function render(){
+  window.onfocus=null
   activeViewer?.destroy();activeViewer=null
   if(map){map.remove();map=null}
   window.scrollTo(0,0)
@@ -267,12 +282,32 @@ function render(){
     $('cards').innerHTML=data.map(q=>{
       const a=answerFor(q)
       if(a)a.d=distance(q,a)
-      return `<button class="card" data-q="${esc(q.id)}"><img loading="lazy" alt="" src="${image(q,0)}"><span class="badge">${a?'挑戦済み · '+fmt(a.d).join(' '):q.id==='demo'?'DEMO':'未挑戦'}</span><section>${code(q)}${q.count>1?' · '+q.count+'枚':''}<small>${date(q)}</small>${q.id==='demo'?'':`<small class="difficulty">${difficulty(q)}</small>`}</section></button>`
+      return `<button class="card" data-q="${esc(q.id)}"><img loading="lazy" alt="" src="${image(q,0)}"><span class="badge">${a?'挑戦済み · '+fmt(a.d).join(' '):q.id==='demo'?'DEMO':'未挑戦'}</span>${commentBadge(q)}<section>${code(q)}${q.count>1?' · '+q.count+'枚':''}<small>${date(q)}</small>${q.id==='demo'?'':`<small class="difficulty">${difficulty(q)}</small>`}${topThree(q)}</section></button>`
     }).join('')||'<p>該当する問題はありません。</p>'
     for(const card of document.querySelectorAll('.card'))card.onclick=()=>go('q/'+card.dataset.q)
   }
   if(!home)$('filter').onchange=draw
   draw()
+  const cards=$('cards')
+  const refreshCards=async()=>{
+    if(!cards.isConnected)return
+    try{
+      const response=await fetch(api,{cache:'no-store'})
+      if(!response.ok)return
+      const fresh=await response.json()
+      if(!cards.isConnected||!Array.isArray(fresh))return
+      const summaries=new Map(fresh.map(q=>[q.id,q]))
+      for(const q of list){
+        const updated=summaries.get(q.id)
+        if(updated&&updated.rev===q.rev){
+          for(const field of ['top','beforeCount','commentsCount','stats'])q[field]=updated[field]
+        }
+      }
+      draw()
+    }catch{}
+  }
+  if(Date.now()-lastListRead>15000){lastListRead=Date.now();refreshCards()}
+  window.onfocus=refreshCards
 }
 function makeMap(id,choose){
   if(!window.L){toast('地図を読み込めません。再読み込みしてください');return}
@@ -702,6 +737,7 @@ function create(old){
     finally{busy=false;e.target.inert=false;if($('post')){$('post').textContent=title;ready()}}
   }
 }
+let lastListRead=0
 async function start(){
   try{localStorage.removeItem('pg:editorKey')}catch{}
   for(const url of [api,'questions.json']){
@@ -709,7 +745,7 @@ async function start(){
       const res=await fetch(url,{cache:'no-store'})
       if(!res.ok)continue
       const data=await res.json()
-      if(Array.isArray(data)){list=data;break}
+      if(Array.isArray(data)){list=data;lastListRead=Date.now();break}
     }catch{}
     if(url==='questions.json')toast('一覧を取得できません。再読み込みしてください')
   }
