@@ -234,6 +234,54 @@ async function share(q,text='この写真、どこで撮った？'){
   }catch(e){if(e.name!=='AbortError')prompt('問題のリンク',url)}
 }
 let activeViewer
+// Render both the current value and the menu with the site's button typography.
+function styleFilter(select){
+  const box=document.createElement('div'),trigger=document.createElement('button'),menu=document.createElement('div')
+  box.className='filterBox '+select.id+'Box'
+  trigger.type='button'
+  menu.className='filterChoices'
+  menu.id=select.id+'Choices'
+  trigger.setAttribute('aria-controls',menu.id)
+  select.after(box);box.append(trigger,menu)
+  const choices=Array.from(select.options,(option,i)=>{
+    const btn=document.createElement('button')
+    btn.type='button';btn.textContent=option.text
+    btn.onclick=()=>{
+      select.selectedIndex=i
+      close();trigger.focus()
+      select.dispatchEvent(new Event('change',{bubbles:true}))
+    }
+    menu.append(btn)
+    return btn
+  })
+  function close(){
+    menu.hidden=true
+    trigger.setAttribute('aria-expanded','false')
+    trigger.textContent=select.options[select.selectedIndex].text
+    trigger.setAttribute('aria-label',select.getAttribute('aria-label')+'、'+trigger.textContent)
+    choices.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===select.selectedIndex)))
+  }
+  function open(){
+    menu.hidden=false
+    trigger.setAttribute('aria-expanded','true')
+    choices[select.selectedIndex].focus({preventScroll:true})
+  }
+  trigger.onclick=()=>menu.hidden?open():close()
+  box.onkeydown=e=>{
+    if(e.key==='Escape'){close();trigger.focus();return}
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return
+    e.preventDefault()
+    if(menu.hidden)return open()
+    const i=choices.indexOf(e.target)
+    choices[e.key==='Home'?0:e.key==='End'?choices.length-1:(i+(e.key==='ArrowDown'?1:-1)+choices.length)%choices.length].focus()
+  }
+  box.onfocusout=e=>{if(e.relatedTarget&&!box.contains(e.relatedTarget))close()}
+  box.closeMenu=close
+  close();select.hidden=true
+}
+document.addEventListener('pointerdown',e=>{
+  for(const box of document.querySelectorAll('.filterBox'))if(!box.contains(e.target))box.closeMenu()
+})
 function render(){
   window.onfocus=null
   activeViewer?.destroy();activeViewer=null
@@ -286,7 +334,10 @@ function render(){
     }).join('')||'<p>該当する問題はありません。</p>'
     for(const card of document.querySelectorAll('.card'))card.onclick=()=>go('q/'+card.dataset.q)
   }
-  if(!home)$('filter').onchange=draw
+  if(!home){
+    $('filter').onchange=draw
+    styleFilter($('filter'));styleFilter(authorSelect)
+  }
   draw()
   const cards=$('cards')
   const refreshCards=async()=>{
