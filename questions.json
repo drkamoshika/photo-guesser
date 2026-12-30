@@ -21,7 +21,15 @@
     "stats": {
       "n": 1,
       "median": 37
-    }
+    },
+    "beforeCount": 0,
+    "commentsCount": 0,
+    "top": [
+      {
+        "name": "とろろ",
+        "points": 773
+      }
+    ]
   },
   {
     "id": "313c3989-7dfc-4c71-9a02-1e20a06272ae",
@@ -45,7 +53,15 @@
     "stats": {
       "n": 1,
       "median": 79
-    }
+    },
+    "beforeCount": 0,
+    "commentsCount": 1,
+    "top": [
+      {
+        "name": "なかむら",
+        "points": 949
+      }
+    ]
   },
   {
     "id": "2cc7b530-40a5-4397-8d0d-5fb9ba2805e8",
@@ -68,7 +84,15 @@
     "stats": {
       "n": 1,
       "median": 18
-    }
+    },
+    "beforeCount": 1,
+    "commentsCount": 1,
+    "top": [
+      {
+        "name": "なかむら",
+        "points": 986
+      }
+    ]
   },
   {
     "id": "24295cff-d289-4463-bc5b-2fc81788c5e6",
@@ -93,7 +117,15 @@
       "median": 9876
     },
     "edited": "2026-12-30T14:50:50.553Z",
-    "level": 3
+    "level": 3,
+    "beforeCount": 0,
+    "commentsCount": 2,
+    "top": [
+      {
+        "name": "とろろ",
+        "points": 600
+      }
+    ]
   },
   {
     "id": "973fd12b-5045-4ce2-b18f-4a95a0e0a5fe",
@@ -115,7 +147,15 @@
     "stats": {
       "n": 1,
       "median": 7
-    }
+    },
+    "beforeCount": 0,
+    "commentsCount": 1,
+    "top": [
+      {
+        "name": "なかむら",
+        "points": 994
+      }
+    ]
   },
   {
     "id": "78749dee-afa7-4d9a-a941-cd8b149bee6c",
@@ -140,7 +180,15 @@
       "median": 19
     },
     "edited": "2026-12-30T14:49:09.601Z",
-    "level": 4
+    "level": 4,
+    "beforeCount": 2,
+    "commentsCount": 0,
+    "top": [
+      {
+        "name": "とろろ",
+        "points": 985
+      }
+    ]
   },
   {
     "id": "578457e8-64a2-4700-b1fa-f41866a896b3",
@@ -165,7 +213,15 @@
       "n": 1,
       "median": 5
     },
-    "level": 2
+    "level": 2,
+    "beforeCount": 0,
+    "commentsCount": 1,
+    "top": [
+      {
+        "name": "とろろ",
+        "points": 996
+      }
+    ]
   },
   {
     "id": "caa441ea-9c39-42af-b602-8c44a3e884d1",
@@ -188,6 +244,14 @@
     "level": 4,
     "intro": "",
     "note": "",
-    "rev": 1
+    "rev": 1,
+    "beforeCount": 0,
+    "commentsCount": 0,
+    "top": [
+      {
+        "name": "とろろ",
+        "points": 991
+      }
+    ]
   }
 ]
