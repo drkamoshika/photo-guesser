@@ -38,7 +38,9 @@ function identify(){
     player=name;save('username',name);render()
   }
 }
-function difficulty(s){
+function difficulty(q){
+  if(q.level)return '難易度 '+'★'.repeat(q.level)+'☆'.repeat(5-q.level)
+  const s=q.stats
   if(!s||s.n<3)return '難易度 集計中'
   const n=1+[500,5000,25000,100000].filter(d=>s.median>=d).length
   return '難易度 '+'★'.repeat(n)+'☆'.repeat(5-n)
@@ -46,7 +48,7 @@ function difficulty(s){
 function discussion(q,before=false){
   const host=$('discussion')
   const url=api.replace('/questions',before?'/before':'/comments')
-  host.innerHTML=`${before?'<summary>チャット</summary>':'<h2>回答後のコメント</h2>'}
+  host.innerHTML=`${before?'<h2>チャット</h2>':'<h2>回答後のコメント</h2>'}
     ${before?'<small>回答前の人も読めます。ネタバレは回答後のコメントへ。</small>':''}
     <div id="comments"></div>
     <form id="commentForm"><textarea aria-label="コメント" id="words" maxlength="500" rows="2" required placeholder="${before?'写真の印象や出題者への質問など':'どこが決め手だった？'}"></textarea>
@@ -66,8 +68,7 @@ function discussion(q,before=false){
       if(sequence===seq)show(items)
     }catch{if(sequence===seq)area.textContent='コメントを取得できませんでした'}
   }
-  if(before)host.ontoggle=()=>{if(host.open)load()}
-  else load()
+  load()
   $('reloadComments').onclick=load
   form.onsubmit=async e=>{
     e.preventDefault()
@@ -153,8 +154,9 @@ function leaderboard(q,a,onRows){
   const host=$('records')
   if(q.id==='demo')return
   const url=api.replace('/questions','/scores')
-  host.innerHTML=`<div class="row">${onRows?'<h2>みんなの記録</h2>':'<button id="review">みんなの回答を見る</button>'}<button class="plain" id="refresh">更新</button></div>
+  host.innerHTML=`<div class="row"><h2>みんなの記録</h2><button class="plain" id="refresh">更新</button></div>
     <div id="ranking"></div>
+    ${onRows?'':'<button id="review">正解とみんなの回答を地図で見る →</button>'}
     <small>1,000点満点。近いほど高得点で、ヒント1つにつき−100点。初回の回答のみ集計。</small>`
   if(!onRows)$('review').onclick=()=>go('review/'+q.id)
   const board=$('ranking')
@@ -164,7 +166,7 @@ function leaderboard(q,a,onRows){
     ranked(rows)
     q.stats=stats(rows)
     onRows?.(rows)
-    board.innerHTML='<p class="difficulty">'+difficulty(q.stats)+(q.stats.n>=3?'　中央値 '+fmt(q.stats.median).join(' '):'')+'</p>'
+    board.innerHTML=onRows?'<p class="difficulty">'+difficulty(q)+(q.stats.n>=3?'　中央値 '+fmt(q.stats.median).join(' '):'')+'</p>':''
     board.innerHTML+=rows.length?`<table><thead><tr><th>順位</th><th>名前</th><th>得点</th><th>誤差</th><th>ヒント</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${r.previous?'修正前':rows.findIndex(x=>x.points===r.points)+1}</td><td>${esc(r.name)}</td><td><b>${Number(r.points)}</b></td><td>${fmt(r.d).join(' ')}</td><td>${Number(r.used)}</td></tr>`).join('')}</tbody></table>`:'<p>まだ記録はありません。</p>'
   }
   async function load(){
@@ -240,20 +242,32 @@ function render(){
   if(route==='q')toast('問題を読み込めませんでした')
   const home=route!=='list'
   $('main').innerHTML=(home?$('cover').innerHTML:'<h1>挑戦する</h1>')+`
-    <div class="row"><h2>${home?'最近の投稿':'問題一覧'}　<small>${list.length} 問</small></h2>
+    <div class="row"><h2>${home?'最近の投稿':'問題一覧'}　<small id="questionCount">${list.length} 問</small></h2>
     ${home?'<button class="plain" onclick="go(\'list\')">すべて見る →</button>':'<select aria-label="絞り込み" id="filter"><option>すべて</option><option>未挑戦</option><option>挑戦済み</option></select>'}</div>
+    ${home?'':'<select aria-label="出題者で絞り込み" id="byAuthor"></select>'}
     <div id="cards" class="grid"></div>`
   if(home){
     $('main').insertAdjacentHTML('afterbegin','<div class="row profile"><b>'+esc(player)+'</b><button class="plain" id="rename">名前を変更</button></div>')
     $('rename').onclick=identify
   }
+  const authorSelect=$('byAuthor')
+  if(!home){
+    const counts=new Map()
+    for(const q of list)counts.set(q.author,(counts.get(q.author)||0)+1)
+    authorSelect.add(new Option('すべての出題者（'+list.length+'問）',''))
+    for(const [name,n] of [...counts].sort((a,b)=>a[0].localeCompare(b[0],'ja')))
+      authorSelect.add(new Option(name+'（'+n+'問）',name))
+    authorSelect.onchange=draw
+  }
   function draw(){
     const f=$('filter')?.selectedIndex||0
     const data=(home?list.slice(0,3):list).concat(sample).filter(q=>!f||!!answerFor(q)===(f===2))
+      .filter(q=>!authorSelect?.value||(q.id!=='demo'&&q.author===authorSelect.value))
+    if(!home)$('questionCount').textContent=data.filter(q=>q.id!=='demo').length+' 問'
     $('cards').innerHTML=data.map(q=>{
       const a=answerFor(q)
       if(a)a.d=distance(q,a)
-      return `<button class="card" data-q="${esc(q.id)}"><img loading="lazy" alt="" src="${image(q,0)}"><span class="badge">${a?'挑戦済み · '+fmt(a.d).join(' '):q.id==='demo'?'DEMO':'未挑戦'}</span><section>${code(q)}${q.count>1?' · '+q.count+'枚':''}<small>${date(q)}</small>${q.id==='demo'?'':`<small class="difficulty">${difficulty(q.stats)}</small>`}</section></button>`
+      return `<button class="card" data-q="${esc(q.id)}"><img loading="lazy" alt="" src="${image(q,0)}"><span class="badge">${a?'挑戦済み · '+fmt(a.d).join(' '):q.id==='demo'?'DEMO':'未挑戦'}</span><section>${code(q)}${q.count>1?' · '+q.count+'枚':''}<small>${date(q)}</small>${q.id==='demo'?'':`<small class="difficulty">${difficulty(q)}</small>`}</section></button>`
     }).join('')||'<p>該当する問題はありません。</p>'
     for(const card of document.querySelectorAll('.card'))card.onclick=()=>go('q/'+card.dataset.q)
   }
@@ -383,7 +397,7 @@ function play(q){
   const hintKey='hint:'+key(q)+':'+(q.rev||0)
   let pin,used=Math.min(read(hintKey)||0,q.hints.length),i=1
   $('main').innerHTML=`<div id="questionHead"><div class="row">
-    <div class="identity"><b>${code(q)}</b>${q.id==='demo'?'':'<small>'+date(q)+'</small>'}</div>
+    <div class="identity"><b>${code(q)}</b>${q.id==='demo'?'':'<small>'+date(q)+'　'+difficulty(q)+'</small>'}</div>
     <button id="link">共有</button>
     ${isMine(q)?'<button id="more" aria-label="問題の編集・削除">編集</button>':''}
     </div></div>
@@ -399,7 +413,7 @@ function play(q){
     <div class="actions"><button id="toggle" class="primary">地図を開く →</button><button hidden class="primary" disabled id="send">ここで回答</button></div>
     ${answerFor(q)?'<button class="plain" id="previous">前回の結果を見る →</button>':''}
     ${q.id==='demo'?'<small>Photo · Tokumeigakarinoaoshima / CC0</small>':
-      '<section class="community"><details id="discussion"></details><details><summary>みんなの記録</summary><div id="records"></div></details></section>'}`
+      '<section class="community"><div id="records"></div><section id="discussion"></section></section>'}`
   if($('previous'))$('previous').onclick=()=>go('result/'+q.id)
   if(q.id!=='demo'){manage(q);discussion(q,true);leaderboard(q)}
   $('link').onclick=()=>share(q)
@@ -472,12 +486,25 @@ async function encode(file,size,limit){
     throw Error()
   }finally{URL.revokeObjectURL(url)}
 }
-function maskEditor(originals){
+async function photoData(item){
+  if(item.data)return item.data
+  const res=await fetch(item.url)
+  if(!res.ok)throw Error()
+  const bytes=new Uint8Array(await res.arrayBuffer())
+  let data=''
+  for(let j=0;j<bytes.length;j+=16384)data+=String.fromCharCode(...bytes.subarray(j,j+16384))
+  item.data=btoa(data)
+  return item.data
+}
+function maskEditor(items,remove){
   const preview=$('preview'),panel=$('maskPanel'),canvas=$('maskCanvas'),ctx=canvas.getContext('2d')
-  const boxes=originals.map(()=>[])
+  const boxes=items.map(item=>item.boxes)
   let current=0,img=new Image(),drag,revision=0
-  preview.innerHTML=originals.map((p,i)=>`<button type="button" aria-label="${i+1}枚目を黒塗り"><img alt="" src="data:image/jpeg;base64,${p}"><span>${i+1}枚目</span></button>`).join('')
-  const buttons=[...preview.querySelectorAll('button')]
+  panel.hidden=true
+  preview.innerHTML=items.map((item,i)=>`<div><button type="button" class="pickPhoto" aria-label="${i+1}枚目を黒塗り"><img alt="" src="${esc(item.preview||item.url||'data:image/jpeg;base64,'+item.data)}"><span>${i+1}枚目${item.boxes.length?' • '+item.boxes.length+'か所':''}</span></button>
+    <button type="button" class="discard" aria-label="${i+1}枚目を外す">× 外す</button></div>`).join('')
+  const buttons=[...preview.querySelectorAll('.pickPhoto')]
+  preview.querySelectorAll('.discard').forEach((b,i)=>b.onclick=()=>remove(i))
   function paint(extra){
     ctx.drawImage(img,0,0)
     ctx.fillStyle='#000'
@@ -488,15 +515,17 @@ function maskEditor(originals){
   function update(){
     paint()
     const b=buttons[current]
-    b.querySelector('img').src=boxes[current].length?canvas.toDataURL('image/jpeg',.8):img.src
+    b.querySelector('img').src=items[current].preview=boxes[current].length?canvas.toDataURL('image/jpeg',.8):img.src
     b.querySelector('span').textContent=(current+1)+'枚目'+(boxes[current].length?' • '+boxes[current].length+'か所':'')
   }
   async function select(i){
     const r=++revision
     const next=new Image()
-    next.src='data:image/jpeg;base64,'+originals[i]
-    await next.decode()
-    if(r!==revision||!preview.isConnected)return
+    try{
+      next.src='data:image/jpeg;base64,'+await photoData(items[i])
+      await next.decode()
+    }catch{if(buttons[i].isConnected)toast('写真を開けませんでした');return}
+    if(r!==revision||!buttons[i].isConnected)return
     current=i;img=next;drag=null
     canvas.width=img.width;canvas.height=img.height
     buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
@@ -526,12 +555,12 @@ function maskEditor(originals){
     drag=null;update()
   }
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId){drag=null;paint()}}
-  select(0)
   // Snapshot edits before encoding. Never send the preview or the original files.
   return async ()=>{
     if(drag)throw Error()
     const edits=boxes.map(a=>a.slice()),photos=[]
-    for(const [i,data] of originals.entries()){
+    for(const [i,item] of items.entries()){
+      const data=await photoData(item)
       if(!edits[i].length){photos.push(data);continue}
       const source=new Image()
       source.src='data:image/jpeg;base64,'+data
@@ -574,17 +603,21 @@ function autoPlace(){
   }
 }
 function create(old){
-  let pin,prepare=old?async()=>({}):null,autoPin=false
+  let pin,prepare,autoPin=false,changed=false,loading=false
+  const items=Array.from({length:old?.count||0},(_,i)=>({url:image(old,i+1),boxes:[]}))
   const title=old?'変更を保存':'問題を公開する'
   $('main').innerHTML=`<form class="panel" id="form">
   <span class="tag">${old?'EDIT · '+code(old):'NEW QUESTION'}</span><h1>${old?'問題を編集':'写真を出題する'}</h1>
-  ${old?`<div id="originals">${Array.from({length:old.count},(_,i)=>'<img src="'+image(old,i+1)+'" alt="登録済みの写真">').join('')}</div>
-  <button type="button" id="remask">今の写真を黒塗りする</button><p><small>新しく写真を選ぶと全枚差し替えます。選ばなければ現在の写真を使います。</small></p>`:''}
-  <label for="files">同じ場所から撮った写真（1〜5枚）</label>
-  <input id="files" required type="file" multiple accept="image/*"><div id="preview"></div>
+  <label for="files">同じ場所から撮った写真 <span id="photoCount"></span></label>
+  <input id="files" type="file" multiple accept="image/*">
+  <small id="photoStatus" role="status">写真を追加できます。1枚目が表紙です。写真を押すと黒塗りできます。</small>
+  <div id="preview"></div>
   <section id="maskPanel" hidden><div class="row"><b>黒塗り（任意）</b><button type="button" id="undoMask">1つ戻す</button><button type="button" id="maskDone">完了</button></div>
   <p><small>写真の上を斜めにドラッグして隠します。上の写真を選ぶと再編集できます。</small></p>
   <canvas id="maskCanvas"></canvas></section>
+  <label for="level">難易度</label>
+  <select id="level"><option value="0">自動（みんなの記録から集計）</option>
+    ${['とても簡単','簡単','ふつう','難しい','とても難しい'].map((label,i)=>`<option value="${i+1}">${'★'.repeat(i+1)+'☆'.repeat(4-i)}　${label}</option>`).join('')}</select>
   <label for="intro">出題者のひとこと（任意）</label><textarea id="intro" rows="2" maxlength="500" placeholder="写真と一緒に、回答前から表示されます"></textarea>
   <label>正解の位置</label><p id="coords" class="muted">地図をタップしてピンを置いてください。</p>
   <div class="map" id="pick"></div>
@@ -594,7 +627,8 @@ function create(old){
   <div class="notice">写真・地名・正解座標はGitHubで一般公開され、履歴に残ります。写真の位置情報などのメタデータは取り除きます。</div>
   <button class="primary" id="post" disabled>${title}</button>
   ${old?'<button type="button" id="remove">問題を削除</button>':''}</form>`
-  const ready=()=>{$('post').disabled=!pin||!prepare||busy}
+  $('level').value=String(old?.level||0)
+  const ready=()=>{$('post').disabled=!pin||!items.length||loading||busy}
   const lookup=autoPlace()
   const point=makeMap('pick',p=>{pin=p;autoPin=false;lookup(p);$('coords').textContent=p.lat.toFixed(6)+', '+p.lng.toFixed(6)+'　ピンを移動して調整できます';ready()})
   if(old){
@@ -603,62 +637,62 @@ function create(old){
     old.hints.forEach((v,i)=>$('hint'+(i+1)).value=v)
     if(point){const p=L.latLng(old.lat,old.lng);map.setView(p,16);point(p);pin=p}
     $('remove').onclick=()=>removeQuestion(old)
-    $('remask').onclick=async e=>{
-      const btn=e.currentTarget,files=$('files')
-      btn.disabled=files.disabled=true;prepare=null;ready()
-      try{
-        const originals=[]
-        for(let i=1;i<=old.count;i++){
-          const res=await fetch(image(old,i))
-          if(!res.ok)throw Error()
-          const bytes=new Uint8Array(await res.arrayBuffer())
-          let data=''
-          for(let j=0;j<bytes.length;j+=16384)data+=String.fromCharCode(...bytes.subarray(j,j+16384))
-          originals.push(btoa(data))
-        }
-        if(!btn.isConnected)return
-        prepare=maskEditor(originals);$('originals').hidden=btn.hidden=true
-      }catch{prepare=async()=>({});toast('写真を取得できません。再度お試しください')}
-      finally{if(btn.isConnected){btn.disabled=files.disabled=false;ready()}}
-    }
   }
-  $('files').onchange=async e=>{
-    if(old){$('originals').hidden=$('remask').hidden=true}
-    const files=[...e.target.files],preview=$('preview')
-    if(autoPin){point.clear();pin=null;autoPin=false;lookup(null);$('coords').textContent='地図をタップしてピンを置いてください。'}
-    prepare=null;$('maskPanel').hidden=true;ready();preview.textContent=''
-    if(!files.length||files.length>5){toast('写真は1〜5枚選んでください');return}
-    e.target.disabled=true;preview.textContent='写真を準備中…'
-    try{
-      const tmp=[]
-      for(const f of files)tmp.push(await encode(f,2200,1800000))
-      if(!preview.isConnected)return
-      prepare=maskEditor(tmp)
-      if((!pin||autoPin)&&window.exifr&&point){
-        for(const file of files){
-          const gps=await exifr.gps(file).catch(()=>null)
-          if(!preview.isConnected||pin&&!autoPin)break
-          if(gps&&Number.isFinite(gps.latitude)&&Number.isFinite(gps.longitude)){
-            const p=L.latLng(gps.latitude,gps.longitude)
-            map.setView(p,16);point(p);autoPin=true;break
-          }
-        }
+  const input=$('files'),preview=$('preview'),status=$('photoStatus')
+  function redraw(){
+    $('photoCount').textContent=items.length+' / 5枚'
+    input.disabled=items.length>=5
+    status.textContent=items.length?'1枚目が表紙です。写真を押すと黒塗りできます。':'写真を1〜5枚選んでください。'
+    prepare=maskEditor(items,i=>{
+      if(loading||busy)return
+      items.splice(i,1);changed=true;redraw()
+    })
+    if(point&&(!pin||autoPin)){
+      const p=items.find(item=>item.gps)?.gps
+      if(p){map.setView(p,16);point(p);autoPin=true}
+      else if(autoPin){
+        point.clear();pin=null;autoPin=false;lookup(null)
+        $('coords').textContent='地図をタップしてピンを置いてください。'
       }
-    }catch{preview.textContent='写真を開けません。JPEGまたはPNGでお試しください。'}
-    finally{e.target.disabled=false;if(preview.isConnected)ready()}
+    }
+    ready()
+  }
+  redraw()
+  input.onchange=async()=>{
+    const files=[...input.files]
+    input.value=''
+    if(!files.length||loading||busy)return
+    if(items.length+files.length>5)return toast('追加できるのはあと'+(5-items.length)+'枚です')
+    loading=input.disabled=preview.inert=true;ready()
+    status.textContent='写真を準備中…'
+    try{
+      const added=[]
+      for(const f of files){
+        const data=await encode(f,2200,1800000)
+        let gps
+        if(point&&!old&&window.exifr){
+          const pos=await exifr.gps(f).catch(()=>null)
+          if(pos&&Number.isFinite(pos.latitude)&&Number.isFinite(pos.longitude))gps=L.latLng(pos.latitude,pos.longitude)
+        }
+        added.push({data,gps,boxes:[]})
+      }
+      if(!preview.isConnected)return
+      items.push(...added);changed=true
+    }catch{toast('写真を開けません。JPEGまたはPNGでお試しください。')}
+    finally{loading=preview.inert=false;if(preview.isConnected)redraw()}
   }
   $('form').onsubmit=async e=>{
     e.preventDefault()
-    if(!pin||!prepare||busy)return
+    if(!pin||!items.length||loading||busy)return
     const val=id=>$(id).value.trim()
     const author=player,place=val('place')
     if(!author||!place)return toast('地名を入力してください')
     if(!confirm(old?'変更を公開します。正解地点を動かすと共有ピンは再採点し、非公開の記録は修正前として残します。以前の写真もGitHub履歴に残ります。':'写真と正解位置を一般公開します。よろしいですか？'))return
     busy=true;ready();e.target.inert=true;$('post').textContent='公開中…'
     try{
-      const {photos,thumb}=await prepare()
+      const {photos,thumb}=changed||items.some(item=>item.boxes.length)?await prepare():{}
       if(!e.target.isConnected)return
-      const body={id:old?.id,rev:old?.rev||0,action:old?'edit':'create',intro:val('intro'),note:val('note'),author,place,lat:pin.lat,lng:pin.lng,hints:[1,2,3].map(i=>val('hint'+i)).filter(Boolean),photos,thumb}
+      const body={id:old?.id,rev:old?.rev||0,action:old?'edit':'create',level:Number(val('level')),intro:val('intro'),note:val('note'),author,place,lat:pin.lat,lng:pin.lng,hints:[1,2,3].map(i=>val('hint'+i)).filter(Boolean),photos,thumb}
       const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
       const q=await res.json()
       if(!res.ok){toast(q.error||'投稿に失敗しました');return}
