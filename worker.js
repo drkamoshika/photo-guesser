@@ -15,10 +15,6 @@ function distance(a,b){
   return 12742000*Math.asin(Math.sqrt(Math.min(1,h)))
 }
 function score(d){return Math.max(0,1000-Math.round(200*Math.log10(1+Math.round(d)/100)))}
-async function fingerprint(key){
-  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
-  return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')
-}
 function stats(rows){
   const ds=rows.filter(r=>!r.previous).map(r=>r.d).sort((a,b)=>a-b)
   const n=ds.length
@@ -33,7 +29,7 @@ async function handle(req,env,git,path){
   const idOK=id=>typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id)
   const fail=(error,status=400)=>reply({error},status)
   if(req.method==='GET'){
-    if(path==='/')return reply({app:'photo-guesser',version:3})
+    if(path==='/')return reply({app:'photo-guesser',version:4})
     if(path==='/questions')return reply(await get('questions.json'))
     const id=url.searchParams.get('id')
     if(['/scores','/comments'].includes(path)&&idOK(id))return reply(await optional(path.slice(1)+'/'+id+'.json')||[])
@@ -43,6 +39,11 @@ async function handle(req,env,git,path){
   if(+req.headers.get('Content-Length')>(path==='/questions'?9550000:8192))return fail('容量が大きすぎます',413)
   const b=await req.json()
   if(!env.APP_PASSWORD||b.password!==env.APP_PASSWORD)return fail('合言葉が違います',403)
+  if(path==='/questions'&&b.action==='verify'){
+    const q=(await get('questions.json')).find(item=>item.id===b.id)
+    if(!q||!valid(b.author,32)||q.author!==b.author.trim())return fail('出題時のニックネームと一致しません',403)
+    return reply({ok:true})
+  }
   const action=path==='/questions'?(b.action||'create'):path.slice(1)
   if(!['create','edit','delete','comments','scores'].includes(action))return fail('不明な操作')
   const id=action==='create'?crypto.randomUUID():b.id
@@ -50,12 +51,8 @@ async function handle(req,env,git,path){
   const changing=['create','edit','delete'].includes(action)
   const editing=action==='edit'||action==='delete'
   const hasPhotos=action==='create'||action==='edit'&&b.photos!==undefined
-  let owner
-  if(changing){
-    if(!valid(b.key,120)||b.key.length<32)return fail('編集用の鍵を確認してください。最新版を開いてください。',403)
-    owner=await fingerprint(b.key)
-  }else if(!valid(b.name,32))return fail('名前を入力してください')
-  if(action==='create'&&!valid(b.author,32))return fail('出題者名を入力してください')
+  if(!changing&&!valid(b.name,32))return fail('名前を入力してください')
+  if(changing&&!valid(b.author,32))return fail('出題者名を入力してください')
   if(changing&&action!=='delete'){
     if(!valid(b.place,120)||!coord(b.lat,85.05113)||!coord(b.lng,180)||!Array.isArray(b.hints)||b.hints.length>3||!b.hints.every(h=>valid(h,160))||typeof b.note!=='string'||b.note.length>1500)return fail('地名・ピン・ヒント・解説を確認してください')
   }
@@ -77,7 +74,7 @@ async function handle(req,env,git,path){
     const changes=[]
     let q=all.find(v=>v.id===id),result
     if(action!=='create'&&!q)return fail('問題が見つかりません',404)
-    if(editing&&q.owner!==owner)return fail('この端末に編集権限がありません',403)
+    if(editing&&q.author!==b.author.trim())return fail('出題時のニックネームと一致しません',403)
     if((editing||action==='scores')&&(q.rev||0)!==(b.rev||0))return fail('問題が更新されました。再読み込みしてください',409)
     const now=new Date().toISOString()
     if(action==='comments'){
@@ -105,7 +102,7 @@ async function handle(req,env,git,path){
           const counters=new Map(await optional('numbers.json',head.sha)||[])
           const number=Math.max(counters.get(author)||0,...all.filter(x=>x.author===author).map(x=>x.number||0))+1
           counters.set(author,number);changes.push(json('numbers.json',[...counters]))
-          q={id,owner,number,author,created:now,count:0};all.unshift(q)
+          q={id,number,author,created:now,count:0};all.unshift(q)
         }else{
           if(q.lat!==b.lat||q.lng!==b.lng){
             const rows=await optional(scores,head.sha)
