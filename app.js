@@ -103,17 +103,25 @@ function resultMap(q,a){
 }
 function manage(q){
   if(q.id==='demo')return
-  const host=$('manage')
+  const host=$('manage'),menu=$('more')
+  function toggleMenu(open){
+    host.hidden=!open
+    menu.setAttribute('aria-expanded',String(open))
+  }
+  menu.onclick=()=>toggleMenu(host.hidden)
+  $('questionHead').onkeydown=e=>{
+    if(e.key==='Escape'&&!host.hidden){toggleMenu(false);menu.focus()}
+  }
   if(isMine(q)){
     host.innerHTML=`<div class="actions"><button id="edit">問題を編集・削除</button></div>`
     $('edit').onclick=()=>go('edit/'+q.id)
 
     return
   }
-  host.innerHTML=`<details><summary>出題者メニュー</summary>
+  host.innerHTML=`<b>出題者用</b>
     <form id="authorForm"><label for="authorName">出題時のニックネーム</label>
     <input required id="authorName" maxlength="32" placeholder="末尾の問題番号は不要です">
-    <div class="actions"><button value="edit">問題を編集・削除</button></div></form></details>`
+    <div class="actions"><button value="edit">問題を編集・削除</button></div></form>`
   const form=$('authorForm')
   $('authorName').value=read('author')||read('player')||''
   form.onsubmit=async e=>{
@@ -144,8 +152,7 @@ function leaderboard(q,a,onRows){
   const host=$('records')
   if(q.id==='demo')return
   const url=api.replace('/questions','/scores')
-  host.innerHTML=`<div class="row"><h2>みんなの記録</h2><button class="plain" id="refresh">更新</button></div>
-    ${onRows?'':'<div class="actions"><button id="review">みんなの回答を見る</button></div>'}
+  host.innerHTML=`<div class="row">${onRows?'<h2>みんなの記録</h2>':'<button id="review">みんなの回答を見る</button>'}<button class="plain" id="refresh">更新</button></div>
     <div id="ranking"></div>
     <small>1,000点満点。近いほど高得点で、ヒントは減点なし。同じ名前は最初の登録のみ。</small>`
   if(!onRows)$('review').onclick=()=>go('review/'+q.id)
@@ -367,7 +374,11 @@ function photoViewer(){
 function play(q){
   const help=matchMedia('(pointer:coarse)').matches?'タップ・ピンチで拡大、ドラッグで移動。':'クリック・ホイールで拡大、ドラッグで移動。'
   let pin,used=0,i=1
-  $('main').innerHTML=`<div class="row"><b>${code(q)}</b><button id="link">問題を共有</button></div>
+  $('main').innerHTML=`<div id="questionHead"><div class="row">
+    <div class="identity"><b>${code(q)}</b>${q.id==='demo'?'':'<small>'+date(q)+'</small>'}</div>
+    <button id="link">共有</button>
+    ${q.id==='demo'?'':'<button id="more" aria-label="出題者用の編集・削除" title="問題の編集・削除" aria-expanded="false" aria-controls="manage">•••</button>'}
+    </div><div id="manage" hidden></div></div>
     ${q.intro?'<div class="words" style="margin:10px 0;padding:4px 12px;border-left:3px solid var(--sea)">'+esc(q.intro)+'</div>':''}
     <div id="stage">
       <div id="lens" tabindex="0" aria-label="問題写真の拡大と移動"><img id="photo" draggable="false" alt="問題写真"></div>
@@ -378,11 +389,11 @@ function play(q){
     <div id="clues" hidden class="notice"></div>
     <p id="how" class="muted" style="margin-top:12px">${help}</p>
     <div class="actions"><button id="toggle" class="primary">地図を開く →</button><button hidden class="primary" disabled id="send">ここで回答</button></div>
-    <p><small>${q.id==='demo'?'Photo · Tokumeigakarinoaoshima / CC0':date(q)}</small></p>${q.id==='demo'?'':'<details id="discussion"></details>'}<div id="records"></div>`
-  if(q.id!=='demo')discussion(q,true)
-  $('records').insertAdjacentHTML('beforebegin','<div id="manage"></div>')
-  manage(q);leaderboard(q)
-  if(read(q.id))$('records').insertAdjacentHTML('beforebegin',`<button onclick="go('result/${q.id}')">前回の結果を見る</button>`)
+    ${read(q.id)?'<button class="plain" id="previous">前回の結果を見る →</button>':''}
+    ${q.id==='demo'?'<small>Photo · Tokumeigakarinoaoshima / CC0</small>':
+      '<section class="community"><details id="discussion"></details><details><summary>みんなの記録</summary><div id="records"></div></details></section>'}`
+  if($('previous'))$('previous').onclick=()=>go('result/'+q.id)
+  if(q.id!=='demo'){manage(q);discussion(q,true);leaderboard(q)}
   $('link').onclick=()=>share(q)
   activeViewer=photoViewer()
   function show(){
