@@ -21,18 +21,17 @@ function difficulty(s){
 function discussion(q,before=false){
   const host=$('discussion')
   const url=api.replace('/questions',before?'/before':'/comments')
-  host.innerHTML=`<summary>${before?'回答前':'回答後'}のコメントを見る・書く</summary>
-    <p><small>${before?'これから挑戦する人も読みます。答えや具体的な地名は書かないでください。':'推理の過程や答え合わせはこちらへ。'}</small></p><div id="comments"></div>
-    <button class="plain" id="reloadComments">コメントを更新</button>
+  host.innerHTML=`<summary>${before?'チャット':'回答後のコメントを見る・書く'}</summary>
+    <p><small>${before?'回答前の人も読めます。ネタバレは回答後のコメントへ。':'推理の過程や答え合わせはこちらへ。'}</small></p><div id="comments"></div>
+    <button class="plain" id="reloadComments">更新</button>
     <form id="commentForm"><label for="who">公開ニックネーム</label><input id="who" maxlength="32" required>
-    <label for="words">コメント</label><textarea id="words" maxlength="500" rows="3" required placeholder="${before?'写真の印象や出題者への質問など':'何が決め手だった？'}"></textarea>
-    <label for="commentPass">共通の合言葉</label><input type="password" id="commentPass" required autocomplete="off">
-    <p><small>名前とコメントはGitHubで一般公開されます。</small></p><button class="primary">コメントを公開する</button></form>`
-  const area=$('comments'),form=$('commentForm'),who=$('who'),words=$('words'),secret=$('commentPass')
+    <label for="words">${before?'メッセージ':'コメント'}</label><textarea id="words" maxlength="500" rows="3" required placeholder="${before?'写真の印象や出題者への質問など':'何が決め手だった？'}"></textarea>
+    <p><small>名前と内容はGitHubで一般公開されます。</small></p><button class="primary">${before?'送信':'コメントを公開する'}</button></form>`
+  const area=$('comments'),form=$('commentForm'),who=$('who'),words=$('words')
   who.value=read('player')||read('author')||''
   let sequence=0
   function show(items){
-    area.innerHTML=items.map(item=>`<article><b>${esc(item.name)}</b>　<small>${date(item)}</small><p class="words">${esc(item.text)}</p></article>`).join('')||'<p>まだコメントはありません。</p>'
+    area.innerHTML=items.map(item=>`<article><b>${esc(item.name)}</b>　<small>${date(item)}</small><p class="words">${esc(item.text)}</p></article>`).join('')||(before?'<p>まだメッセージはありません。</p>':'<p>まだコメントはありません。</p>')
   }
   async function load(){
     const seq=++sequence
@@ -51,10 +50,10 @@ function discussion(q,before=false){
     if(!words.value.trim()||!who.value.trim())return toast('名前とコメントを入力してください')
     form.inert=true
     try{
-      const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,name:who.value.trim(),password:secret.value,text:words.value.trim()})})
+      const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,name:who.value.trim(),text:words.value.trim()})})
       const items=await res.json()
       if(!res.ok)return toast(items.error||'投稿できませんでした')
-      sequence++;save('player',who.value.trim());words.value=secret.value='';show(items)
+      sequence++;save('player',who.value.trim());words.value='';show(items)
     }catch{toast('コメントを更新して投稿状況を確認してください')}
     finally{form.inert=false}
   }
@@ -114,37 +113,25 @@ function manage(q){
   host.innerHTML=`<details><summary>出題者メニュー</summary>
     <form id="authorForm"><label for="authorName">出題時のニックネーム</label>
     <input required id="authorName" maxlength="32" placeholder="末尾の問題番号は不要です">
-    <label for="authorPass">共通の合言葉</label><input required type="password" id="authorPass" autocomplete="off">
     <div class="actions"><button value="review">回答地図・コメント</button><button value="edit">問題を編集・削除</button></div></form></details>`
   const form=$('authorForm')
   $('authorName').value=read('author')||read('player')||''
   form.onsubmit=async e=>{
     e.preventDefault()
-    if(form.inert)return
-    const author=$('authorName').value.trim(),password=$('authorPass').value
+    const author=$('authorName').value.trim()
     if(author!==q.author)return toast('出題時のニックネームを入力してください')
-    const route=e.submitter?.value||'review'
-    form.inert=true
-    try{
-      const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify',id:q.id,author,password})})
-      const data=await res.json()
-      if(!form.isConnected)return
-      if(!res.ok||!data.ok)return toast(data.error||'確認できませんでした')
-      sessionAuthor={author,password}
-      save('author',author)
-      go(route+'/'+q.id)
-    }catch{toast('通信に失敗しました。もう一度お試しください')}
-    finally{form.inert=false}
+    sessionAuthor={author}
+    save('author',author)
+    go((e.submitter?.value||'review')+'/'+q.id)
   }
 }
 async function removeQuestion(q){
-  const password=sessionAuthor?.password
-  if(!password)return toast('投稿用の合言葉を入力してください')
+  if(!isMine(q))return
   if(busy||!confirm('写真・問題・全員の記録とコメントを一覧から削除します。GitHubの過去の履歴には残ります。削除しますか？'))return
   busy=true
   const form=$('form');form.inert=true
   try{
-    const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id:q.id,rev:q.rev||0,author:sessionAuthor.author,password})})
+    const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id:q.id,rev:q.rev||0,author:sessionAuthor.author})})
     const data=await res.json()
     if(!res.ok)return toast(data.error||'削除できませんでした')
     list=list.filter(x=>x.id!==q.id)
@@ -184,10 +171,9 @@ function leaderboard(q,a,onRows){
   if(read('published:'+q.id)){host.insertAdjacentHTML('beforeend','<p>登録済みです。</p>');return}
   host.insertAdjacentHTML('beforeend',`<details><summary>自分の記録を登録する</summary>
     <form id="register"><label for="nickname">公開ニックネーム</label><input id="nickname" required maxlength="32">
-    <label for="pass">出題と共通の合言葉</label><input type="password" id="pass" required autocomplete="off">
     <p><small>名前・得点・誤差・ヒント数がGitHubで公開されます。</small></p><label class="opt"><input id="publishPin" type="checkbox">回答地点も名前つきで地図とGitHubに公開する</label><p><small>オフなら座標は保存されません。</small></p>
     <button class="primary">記録を公開する</button></form></details>`)
-  const form=$('register'),name=$('nickname'),pass=$('pass')
+  const form=$('register'),name=$('nickname')
   name.value=read('player')||read('author')||''
   form.onsubmit=async e=>{
     e.preventDefault()
@@ -195,7 +181,7 @@ function leaderboard(q,a,onRows){
     const btn=form.querySelector('button'),player=name.value.trim()
     btn.disabled=true
     try{
-      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,rev:q.rev||0,publishPin:$('publishPin').checked,name:player,password:pass.value,lat:a.lat,lng:a.lng,used:a.used})})
+      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,rev:q.rev||0,publishPin:$('publishPin').checked,name:player,lat:a.lat,lng:a.lng,used:a.used})})
       const data=await r.json()
       if(!r.ok)return toast(data.error||'登録できませんでした')
       save('player',player);save('published:'+q.id,true)
@@ -376,6 +362,7 @@ function play(q){
   const help=matchMedia('(pointer:coarse)').matches?'タップ・ピンチで拡大、ドラッグで移動。':'クリック・ホイールで拡大、ドラッグで移動。'
   let pin,used=0,i=1
   $('main').innerHTML=`<div class="row"><b>${code(q)}</b><button id="link">問題を共有</button></div>
+    ${q.intro?'<div class="words" style="margin:10px 0;padding:4px 12px;border-left:3px solid var(--sea)">'+esc(q.intro)+'</div>':''}
     <div id="stage">
       <div id="lens" tabindex="0" aria-label="問題写真の拡大と移動"><img id="photo" draggable="false" alt="問題写真"></div>
       <div id="zoomBar"><button id="minus" aria-label="縮小">−</button><span id="scale">1×</span><button id="plus" aria-label="拡大">＋</button>
@@ -572,24 +559,24 @@ function create(old){
   <section id="maskPanel" hidden><div class="row"><b>黒塗り（任意）</b><button type="button" id="undoMask">1つ戻す</button><button type="button" id="maskDone">完了</button></div>
   <p><small>写真の上を斜めにドラッグして隠します。上の写真を選ぶと再編集できます。</small></p>
   <canvas id="maskCanvas"></canvas></section>
+  <label for="intro">出題者のひとこと（任意）</label><textarea id="intro" rows="2" maxlength="500" placeholder="写真と一緒に、回答前から表示されます"></textarea>
   <label for="author">ニックネーム</label><input id="author" maxlength="32" required>
   <label>正解の位置</label><p id="coords" class="muted">地図をタップしてピンを置いてください。</p>
   <div class="map" id="pick"></div>
   <label for="place">正解の地名</label><input id="place" placeholder="例　秋田県横手市 横手駅西口" maxlength="120" required><small id="geoStatus" role="status"></small><br><small>国内の市区町村を自動入力 · Geolonia / 国土数値情報（行政区域）</small>
   <label for="hint1">ヒント（任意）</label>${[1,2,3].map(i=>`<input id="hint${i}" maxlength="160" placeholder="ヒント ${i}">`).join('')}
-  ${old?'':'<label for="intro">回答前のコメント（任意）</label><textarea id="intro" rows="2" maxlength="500" placeholder="例　看板に注目してみて！"></textarea><small>問題の公開と同時に、みんなが読めるコメント欄に投稿します。</small>'}
-  <label for="note">解説・あとがき（任意）</label><textarea id="note" rows="4" maxlength="1500" placeholder="撮影時の話や、推理の手がかりなど"></textarea><small>アプリでは回答後に表示されます。</small>${old?'':'<label for="password">共通の合言葉</label><input type="password" id="password" required autocomplete="off">'}
+  <label for="note">解説・あとがき（任意）</label><textarea id="note" rows="4" maxlength="1500" placeholder="撮影時の話や、推理の手がかりなど"></textarea><small>アプリでは回答後に表示されます。</small>
   <div class="notice">写真・地名・正解座標はGitHubで一般公開され、履歴に残ります。写真の位置情報などのメタデータは取り除きます。</div>
   <button class="primary" id="post" disabled>${title}</button>
   ${old?'<button type="button" id="remove">問題を削除</button>':''}</form>`
-  $('author').value=read('author')||''
+  $('author').value=read('author')||read('player')||''
   const ready=()=>{$('post').disabled=!pin||!prepare||busy}
   const lookup=autoPlace()
   const point=makeMap('pick',p=>{pin=p;autoPin=false;lookup(p);$('coords').textContent=p.lat.toFixed(6)+', '+p.lng.toFixed(6)+'　ピンを移動して調整できます';ready()})
   if(old){
     $('files').required=false
     $('author').value=old.author;$('author').readOnly=true
-    $('place').value=old.place;$('note').value=old.note||''
+    $('intro').value=old.intro||'';$('place').value=old.place;$('note').value=old.note||''
     old.hints.forEach((v,i)=>$('hint'+(i+1)).value=v)
     if(point){const p=L.latLng(old.lat,old.lng);map.setView(p,16);point(p);pin=p}
     $('remove').onclick=()=>removeQuestion(old)
@@ -648,12 +635,11 @@ function create(old){
     try{
       const {photos,thumb}=await prepare()
       if(!e.target.isConnected)return
-      const password=old?sessionAuthor.password:$('password').value
-      const body={id:old?.id,rev:old?.rev||0,action:old?'edit':'create',intro:old?undefined:val('intro'),note:val('note'),author,place,lat:pin.lat,lng:pin.lng,hints:[1,2,3].map(i=>val('hint'+i)).filter(Boolean),photos,thumb,password}
+      const body={id:old?.id,rev:old?.rev||0,action:old?'edit':'create',intro:val('intro'),note:val('note'),author,place,lat:pin.lat,lng:pin.lng,hints:[1,2,3].map(i=>val('hint'+i)).filter(Boolean),photos,thumb}
       const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
       const q=await res.json()
       if(!res.ok){toast(q.error||'投稿に失敗しました');return}
-      sessionAuthor={author,password};save('author',author);if(old)list=list.map(v=>v.id===q.id?q:v);else list.unshift(q);busy=false
+      sessionAuthor={author};save('author',author);if(old)list=list.map(v=>v.id===q.id?q:v);else list.unshift(q);busy=false
       location.replace('#q/'+q.id);toast(old?'変更を保存しました':'公開しました。「問題を共有」から友達に送れます。')
     }catch{toast('通信を確認し、問題一覧に反映されたか確認してください')}
     finally{busy=false;e.target.inert=false;if($('post')){$('post').textContent=title;ready()}}
