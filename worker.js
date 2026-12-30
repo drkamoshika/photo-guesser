@@ -29,10 +29,10 @@ async function handle(req,env,git,path){
   const idOK=id=>typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id)
   const fail=(error,status=400)=>reply({error},status)
   if(req.method==='GET'){
-    if(path==='/')return reply({app:'photo-guesser',version:4})
+    if(path==='/')return reply({app:'photo-guesser',version:5})
     if(path==='/questions')return reply(await get('questions.json'))
     const id=url.searchParams.get('id')
-    if(['/scores','/comments'].includes(path)&&idOK(id))return reply(await optional(path.slice(1)+'/'+id+'.json')||[])
+    if(['/scores','/comments','/before'].includes(path)&&idOK(id))return reply(await optional(path.slice(1)+'/'+id+'.json')||[])
     return fail('Not found',404)
   }
   if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json')return fail('Invalid request',405)
@@ -45,7 +45,7 @@ async function handle(req,env,git,path){
     return reply({ok:true})
   }
   const action=path==='/questions'?(b.action||'create'):path.slice(1)
-  if(!['create','edit','delete','comments','scores'].includes(action))return fail('不明な操作')
+  if(!['create','edit','delete','comments','before','scores'].includes(action))return fail('不明な操作')
   const id=action==='create'?crypto.randomUUID():b.id
   if(!idOK(id))return fail('問題IDを確認してください')
   const changing=['create','edit','delete'].includes(action)
@@ -56,11 +56,12 @@ async function handle(req,env,git,path){
   if(changing&&action!=='delete'){
     if(!valid(b.place,120)||!coord(b.lat,85.05113)||!coord(b.lng,180)||!Array.isArray(b.hints)||b.hints.length>3||!b.hints.every(h=>valid(h,160))||typeof b.note!=='string'||b.note.length>1500)return fail('地名・ピン・ヒント・解説を確認してください')
   }
-  if(action==='comments'&&!valid(b.text,500))return fail('コメントは1〜500文字で入力してください')
+  if(action==='create' && b.intro!==undefined && (typeof b.intro!=='string'||b.intro.length>500))return fail('回答前のコメントは500文字以内で入力してください')
+  if((action==='comments'||action==='before')&&!valid(b.text,500))return fail('コメントは1〜500文字で入力してください')
   if(action==='scores'&&(!coord(b.lat,85.05113)||!coord(b.lng,180)||!Number.isInteger(b.used)||b.used<0))return fail('回答を確認してください')
   const jpeg=(x,n)=>typeof x==='string'&&x.length<=n&&x.startsWith('/9j/')&&x.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(x)
   if(hasPhotos&&(!Array.isArray(b.photos)||!b.photos.length||b.photos.length>5||!b.photos.every(p=>jpeg(p,1800000))||!jpeg(b.thumb,250000)))return fail('写真を確認してください')
-  const scores='scores/'+id+'.json',comments='comments/'+id+'.json'
+  const scores='scores/'+id+'.json',comments='comments/'+id+'.json',before='before/'+id+'.json'
   const blob=(path,sha)=>({path,mode:'100644',type:'blob',sha})
   const json=(path,value)=>({path,mode:'100644',type:'blob',content:JSON.stringify(value,null,2)})
   const pic=i=>'photos/'+id+'/'+i+'.jpg'
@@ -77,10 +78,11 @@ async function handle(req,env,git,path){
     if(editing&&q.author!==b.author.trim())return fail('出題時のニックネームと一致しません',403)
     if((editing||action==='scores')&&(q.rev||0)!==(b.rev||0))return fail('問題が更新されました。再読み込みしてください',409)
     const now=new Date().toISOString()
-    if(action==='comments'){
-      const items=await optional(comments,head.sha)||[]
+    if(action==='comments'||action==='before'){
+      const thread=action==='before'?before:comments
+      const items=await optional(thread,head.sha)||[]
       items.push({name:b.name.trim(),text:b.text.trim(),created:now})
-      changes.push(json(comments,items));result=items
+      changes.push(json(thread,items));result=items
     }else{
       if(action==='scores'){
         if(b.used>q.hints.length)return fail('ヒント数を確認してください')
@@ -93,7 +95,7 @@ async function handle(req,env,git,path){
         q.stats=stats(rows);changes.push(json(scores,rows));result=rows
       }else if(action==='delete'){
         for(let i=0;i<=q.count;i++)changes.push(blob(pic(i),null))
-        for(const file of [scores,comments])if(await optional(file,head.sha))changes.push(blob(file,null))
+        for(const file of [scores,comments,before])if(await optional(file,head.sha))changes.push(blob(file,null))
         all.splice(all.indexOf(q),1)
         result={deleted:true}
       }else{
@@ -103,6 +105,7 @@ async function handle(req,env,git,path){
           const number=Math.max(counters.get(author)||0,...all.filter(x=>x.author===author).map(x=>x.number||0))+1
           counters.set(author,number);changes.push(json('numbers.json',[...counters]))
           q={id,number,author,created:now,count:0};all.unshift(q)
+          if(b.intro?.trim())changes.push(json(before,[{name:author,text:b.intro.trim(),created:now}]))
         }else{
           if(q.lat!==b.lat||q.lng!==b.lng){
             const rows=await optional(scores,head.sha)
