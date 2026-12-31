@@ -39,7 +39,7 @@ function identify(){
     <label for="username">ユーザーネーム</label>
     <input id="username" autocomplete="nickname" maxlength="32" placeholder="友達にわかる名前" required>
     <p>出題・回答・コメントに共通の名前です。友達と違う名前を使ってください。</p>
-    <p><small>回答すると、名前・得点・ヒント数・地図に置いたピンがGitHubに自動公開されます。ランキングは各問題の初回のみ。練習問題は対象外です。</small></p>
+    <p><small>リアクションは名前付きのコメントとして公開されます。回答すると、名前・得点・ヒント数・地図に置いたピンがGitHubに自動公開されます。ランキングは各問題の初回のみ。練習問題は対象外です。</small></p>
     <button class="primary">${player?'変更する':'はじめる'}</button>${player?'<button type="button" id="cancel">戻る</button>':''}</form>`
   $('username').value=player||read('player')||read('author')||''
   if(player)$('cancel').onclick=render
@@ -69,8 +69,23 @@ function discussion(q,before=false){
   const area=$('comments'),form=$('commentForm'),words=$('words')
   let sequence=0
   function show(items){
+    if(!host.isConnected)return
     q[before?'beforeCount':'commentsCount']=items.length
-    area.innerHTML=items.map(item=>`<article><b>${esc(item.name)}</b>　<small>${date(item)}</small><p class="words">${esc(item.text)}</p></article>`).join('')||(before?'<p>まだメッセージはありません。</p>':'<p>まだコメントはありません。</p>')
+    if(!before){
+      const feedback=$('feedback')
+      feedback.innerHTML='<div class="chips"></div><small>名前付きで公開 · 各スタンプは1人1回</small>'
+      for(const label of reactions){
+        const names=new Set(items.filter(i=>i.text===label).map(i=>i.name))
+        const b=document.createElement('button')
+        b.textContent=label+' '+names.size
+        b.title=[...names].join('、')
+        b.setAttribute('aria-pressed',names.has(player))
+        b.disabled=names.has(player)||isMine(q)||!answered(q)
+        b.onclick=()=>send(label,true)
+        feedback.firstChild.append(b)
+      }
+    }
+    area.innerHTML=items.filter(i=>before||!reactions.includes(i.text)).map(item=>`<article><b>${esc(item.name)}</b>　<small>${date(item)}</small><p class="words">${esc(item.text)}</p></article>`).join('')||(before?'<p>まだメッセージはありません。</p>':'<p>まだコメントはありません。</p>')
   }
   async function load(){
     const seq=++sequence
@@ -86,15 +101,21 @@ function discussion(q,before=false){
   $('reloadComments').onclick=load
   form.onsubmit=async e=>{
     e.preventDefault()
-    if(!words.value.trim())return toast('コメントを入力してください')
+    send(words.value.trim())
+  }
+  async function send(text,stamp=false){
+    if(form.inert)return
+    if(!text)return toast('コメントを入力してください')
     form.inert=true
+    if(!before)$('feedback').inert=true
     try{
-      const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,name:player,text:words.value.trim()})})
+      const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,name:player,text})})
       const items=await res.json()
       if(!res.ok)return toast(items.error||'投稿できませんでした')
-      sequence++;words.value='';show(items)
+      if(!host.isConnected)return
+      sequence++;if(!stamp)words.value='';show(items)
     }catch{toast('コメントを更新して投稿状況を確認してください')}
-    finally{form.inert=false}
+    finally{form.inert=false;if(!before&&host.isConnected)$('feedback').inert=false}
   }
 }
 function resultMap(q,a){
@@ -179,6 +200,8 @@ function leaderboard(q,a,onRows){
     if(!host.isConnected)return
     ranked(rows)
     q.top=leaders(rows);q.stats=stats(rows)
+    const mine=rows.find(r=>r.name===player&&!r.previous)
+    if(mine)save(socialKey('played')+q.id,{d:mine.d,rev:q.rev})
     onRows?.(rows)
     board.innerHTML=onRows?'<p class="difficulty">'+difficulty(q)+(q.stats.n>=3?'　中央値 '+fmt(q.stats.median).join(' '):'')+'</p>':''
     board.innerHTML+=rows.length?`<table><thead><tr><th>順位</th><th>名前</th><th>得点</th><th>誤差</th><th>ヒント</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${r.previous?'修正前':rows.findIndex(x=>x.points===r.points)+1}</td><td>${esc(r.name)}</td><td><b>${Number(r.points)}</b></td><td>${fmt(r.d).join(' ')}</td><td>${Number(r.used)}</td></tr>`).join('')}</tbody></table>`:'<p>まだ記録はありません。</p>'
@@ -293,10 +316,11 @@ function render(){
   const q=[...list,sample].find(x=>x.id===id)
   $('nav').textContent=route?'ホームへ':'出題する ＋'
   $('nav').onclick=()=>go(route?'':'new')
+  if(route==='map')return atlas()
   if(route==='new')return create()
   if(q&&isMine(q)&&route==='edit')return create(q)
   if(q&&q.id!=='demo'&&route==='review'){
-    if(answerFor(q)||isMine(q)||confirm('正解の場所と回答後のコメントが表示されます。見ますか？'))return result(q,null)
+    if(answered(q)||isMine(q)||confirm('正解の場所と回答後のコメントが表示されます。見ますか？'))return result(q,null)
     history.replaceState(null,'','#q/'+q.id)
     return play(q)
   }
@@ -313,6 +337,7 @@ function render(){
     $('main').insertAdjacentHTML('afterbegin','<div class="row profile"><b>'+esc(player)+'</b><button class="plain" id="rename">名前を変更</button></div>')
     $('rename').onclick=identify
   }
+  const updateHome=home?homeExtras():null
   const authorSelect=$('byAuthor')
   if(!home){
     const counts=new Map()
@@ -324,13 +349,13 @@ function render(){
   }
   function draw(){
     const f=$('filter')?.selectedIndex||0
-    const data=(home?list.slice(0,3):list).concat(sample).filter(q=>!f||!!answerFor(q)===(f===2))
+    const data=(home?list.slice(0,3):list).concat(sample).filter(q=>!f||!!answered(q)===(f===2))
       .filter(q=>!authorSelect?.value||(q.id!=='demo'&&q.author===authorSelect.value))
     if(!home)$('questionCount').textContent=data.filter(q=>q.id!=='demo').length+' 問'
     $('cards').innerHTML=data.map(q=>{
       const a=answerFor(q)
       if(a)a.d=distance(q,a)
-      return `<button class="card" data-q="${esc(q.id)}"><img loading="lazy" alt="" src="${image(q,0)}"><span class="badge">${a?'挑戦済み · '+fmt(a.d).join(' '):q.id==='demo'?'DEMO':'未挑戦'}</span>${commentBadge(q)}<section>${code(q)}${q.count>1?' · '+q.count+'枚':''}<small>${date(q)}</small>${q.id==='demo'?'':`<small class="difficulty">${difficulty(q)}</small>`}${topThree(q)}</section></button>`
+      return `<button class="card" data-q="${esc(q.id)}"><img loading="lazy" alt="" src="${image(q,0)}"><span class="badge">${a?'挑戦済み · '+fmt(a.d).join(' '):answered(q)?'挑戦済み':q.id==='demo'?'DEMO':'未挑戦'}</span>${commentBadge(q)}<section>${code(q)}${q.count>1?' · '+q.count+'枚':''}<small>${date(q)}</small>${q.id==='demo'?'':`<small class="difficulty">${difficulty(q)}</small>`}${topThree(q)}</section></button>`
     }).join('')||'<p>該当する問題はありません。</p>'
     for(const card of document.querySelectorAll('.card'))card.onclick=()=>go('q/'+card.dataset.q)
   }
@@ -347,18 +372,29 @@ function render(){
       if(!response.ok)return
       const fresh=await response.json()
       if(!cards.isConnected||!Array.isArray(fresh))return
-      const summaries=new Map(fresh.map(q=>[q.id,q]))
-      for(const q of list){
-        const updated=summaries.get(q.id)
-        if(updated&&updated.rev===q.rev){
-          for(const field of ['top','beforeCount','commentsCount','stats'])q[field]=updated[field]
-        }
+      lastListRead=Date.now()
+      if(!home&&list.map(q=>q.id+q.author).join()!==fresh.map(q=>q.id+q.author).join()){
+        const author=authorSelect.value,f=$('filter').selectedIndex
+        list=fresh;render()
+        if(Array.from($('byAuthor').options).some(o=>o.value===author))$('byAuthor').value=author
+        $('filter').selectedIndex=f
+        for(const id of ['filter','byAuthor'])$(id).dispatchEvent(new Event('change'))
+        for(const box of document.querySelectorAll('.filterBox'))box.closeMenu()
+        return
       }
-      draw()
+      list=fresh
+      if(home)$('questionCount').textContent=list.length+' 問'
+      draw();updateHome?.()
     }catch{}
   }
   if(Date.now()-lastListRead>15000){lastListRead=Date.now();refreshCards()}
   window.onfocus=refreshCards
+  if(home){
+    const poll=setInterval(()=>{
+      if(!cards.isConnected)return clearInterval(poll)
+      if(!document.hidden)refreshCards()
+    },60000)
+  }
 }
 function makeMap(id,choose){
   if(!window.L){toast('地図を読み込めません。再読み込みしてください');return}
@@ -551,6 +587,7 @@ function result(q,a){
       <small role="status" id="sync">${a?.repeat?'再挑戦のためランキングには初回の記録を表示します。':''}</small><button id="retry" hidden>再送する</button>
       <div id="records"></div>${q.id==='demo'?'':'<section id="discussion"></section>'}
     </div></div>`
+  if(q.id!=='demo')$('detail').insertAdjacentHTML('afterbegin','<div id="feedback"></div><button class="plain" onclick="go(\'map\')">制覇マップを見る →</button>')
   const showPins=resultMap(q,a)
   leaderboard(q,a,showPins)
   if(q.id!=='demo')discussion(q)
@@ -803,3 +840,4 @@ async function start(){
   window.onhashchange=render;render()
 }
 start()
+
