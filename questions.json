@@ -1,5 +1,27 @@
 [
   {
+    "id": "7ad7586f-df58-452b-8055-abfe046a579c",
+    "number": 8,
+    "author": "なかむら",
+    "top": [],
+    "beforeCount": 0,
+    "commentsCount": 0,
+    "created": "2026-12-31T12:48:25.927Z",
+    "count": 2,
+    "photoRev": "1debd3e8-0e17-43e7-81d6-6d64348ab38c",
+    "level": 2,
+    "intro": "うまかった(貝の方)",
+    "place": "北海道釧路市",
+    "lat": 42.984433333333335,
+    "lng": 144.387025,
+    "hints": [
+      "つぶ貝とラーメン",
+      "釧路"
+    ],
+    "note": "この組み合わせはここだけ",
+    "rev": 1
+  },
+  {
     "id": "19325059-1c1a-40bd-9baa-106c640684a6",
     "number": 7,
     "author": "とろろ",
