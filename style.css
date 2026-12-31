@@ -203,3 +203,10 @@ button.stop{display:flex;align-items:center;gap:10px;text-align:left;overflow-wr
 #groupPrefs{margin:14px 0;font-size:13px;color:var(--sea)}
 
 .journey [hidden],#groupPrefs[hidden]{display:none}
+
+#news button{display:flex;align-items:baseline;gap:12px}
+#news time{flex:none;font-size:12px;font-weight:400;font-variant-numeric:tabular-nums;color:#536c69}
+#legend button{overflow-wrap:anywhere;max-width:100%}
+#legend button[aria-pressed=true]{background:#e7f3ee;color:var(--ink);border-color:var(--sea)}
+#legend b,.stop small b{font-size:16px;line-height:1}
+@media(max-width:480px){#news button{flex-direction:column;gap:0;padding:5px 0}}
