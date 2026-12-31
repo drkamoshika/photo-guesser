@@ -3,7 +3,12 @@
     "id": "7ad7586f-df58-452b-8055-abfe046a579c",
     "number": 8,
     "author": "なかむら",
-    "top": [],
+    "top": [
+      {
+        "name": "とろろ",
+        "points": 985
+      }
+    ],
     "beforeCount": 0,
     "commentsCount": 0,
     "created": "2026-12-31T12:48:25.927Z",
@@ -19,7 +24,11 @@
       "釧路"
     ],
     "note": "この組み合わせはここだけ",
-    "rev": 1
+    "rev": 1,
+    "stats": {
+      "n": 1,
+      "median": 19
+    }
   },
   {
     "id": "19325059-1c1a-40bd-9baa-106c640684a6",
