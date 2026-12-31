@@ -201,3 +201,5 @@ button.stop{display:flex;align-items:center;gap:10px;text-align:left;overflow-wr
 .chips button{padding:8px 10px}
 }
 #groupPrefs{margin:14px 0;font-size:13px;color:var(--sea)}
+
+.journey [hidden],#groupPrefs[hidden]{display:none}

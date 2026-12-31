@@ -5,9 +5,9 @@ const dayJST=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10)
 function daily(){
   const day=dayJST(),k=socialKey('daily'),saved=read(k)
   const fixed=saved?.day===day&&list.find(q=>q.id===saved.id&&!isMine(q))
-  if(fixed)return fixed
   const pool=list.filter(q=>!isMine(q)&&!answered(q))
   if(!pool.length)return
+  if(fixed)return fixed
   const q=pool[Math.floor(Math.random()*pool.length)]
   save(k,{day,id:q.id})
   return q
@@ -25,8 +25,15 @@ function homeExtras(){
   function tiles(){
     const q=daily(),n=list.filter(q=>isMine(q)||answered(q)).length
     $('atlasLink').innerHTML='<span>制覇マップ　→</span><small>出題・回答した '+n+' 地点を見る</small>'
-    $('daily').innerHTML=q?'<img alt="" src="'+image(q,0)+'"><span>今日の一問　→</span><small>'+code(q)+(answered(q)?' · 回答済み':'')+'</small>':'全問クリア！<small>次は写真を出題する →</small>'
-    $('daily').onclick=()=>go(q?destination(q):'new')
+    $('daily').hidden=!q
+    $('atlasLink').style.gridColumn=q?'':'1 / -1'
+    if(!q){
+      $('daily').replaceChildren()
+      $('daily').onclick=null
+      return
+    }
+    $('daily').innerHTML='<img alt="" src="'+image(q,0)+'"><span>今日の一問　→</span><small>'+code(q)+(answered(q)?' · 回答済み':'')+'</small>'
+    $('daily').onclick=()=>go(destination(q))
   }
   tiles()
   const k=socialKey('activity'),state=read(k)||{seen:{},events:[]}
@@ -108,7 +115,7 @@ function atlas(){
     <div class="chips" id="legend"></div><div id="travelMap" class="map"></div>
     <small>自分の出題と回答済みの撮影地だけを表示。100 m以内はこの端末の直近の回答を優先します。</small>
     <details id="prefList"><summary>47都道府県の達成状況</summary><div></div><small id="missing"></small></details>
-    <details id="groupPrefs"><summary>みんなの未出題エリアを見る（未回答のヒントになります）</summary><p></p></details>
+    <details id="groupPrefs" hidden><summary>みんなの未出題エリアを見る</summary><p></p></details>
     <div id="stops"></div>`
   const root=$('stops')
   makeMap('travelMap')
@@ -139,6 +146,12 @@ function atlas(){
     const found=new Set(entries.map(e=>e.pref).filter(Boolean))
     $('progress').textContent=found.size+' / 47 都道府県を制覇'
     $('bar').value=found.size
+    const group=$('groupPrefs')
+    group.hidden=entries.length!==list.length||!list.length||entries.some(e=>!e.pref)
+    if(!group.hidden){
+      const remaining=prefectures.filter(p=>!found.has(p))
+      group.querySelector('p').textContent=remaining.length?'未出題は '+remaining.join('、'):'全国制覇！'
+    }
     $('prefList').querySelector('div').innerHTML=prefectures.map(p=>'<span class="'+(found.has(p)?'visited':'')+'">'+(found.has(p)?'✓ ':'')+p+'</span>').join('')
     const missing=entries.filter(e=>!e.pref).length
     $('missing').textContent=missing?'都道府県を特定できていない '+missing+' 地点は集計外です。':''
@@ -155,21 +168,6 @@ function atlas(){
     }
   }
   resolve()
-  const groupPrefs=$('groupPrefs')
-  groupPrefs.ontoggle=async()=>{
-    if(!groupPrefs.open)return
-    const area=groupPrefs.querySelector('p')
-    area.textContent='集計中…'
-    const found=new Set()
-    let unknown=0
-    for(const q of list){
-      if(!root.isConnected||!groupPrefs.open)return
-      const pref=await resolvePref(q)
-      if(pref)found.add(pref)
-      else unknown++
-    }
-    area.textContent='みんなで '+found.size+' / 47 都道府県。'+(unknown?'県名不明が '+unknown+' 地点あるため暫定です。':'')+(found.size===47?'全国制覇！':'未出題は '+prefectures.filter(p=>!found.has(p)).join('、'))
-  }
   async function recoverScores(){
     for(const q of list){
       if(!root.isConnected)return
