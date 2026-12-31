@@ -1,5 +1,28 @@
 [
   {
+    "id": "19325059-1c1a-40bd-9baa-106c640684a6",
+    "number": 7,
+    "author": "とろろ",
+    "top": [],
+    "beforeCount": 0,
+    "commentsCount": 0,
+    "created": "2026-12-31T12:44:40.242Z",
+    "count": 1,
+    "photoRev": "d963f848-fdbc-4c6d-8099-d2ac668e6bfc",
+    "level": 0,
+    "intro": "",
+    "place": "鳥取県日野郡日南町",
+    "lat": 35.11249507575956,
+    "lng": 133.35158028257513,
+    "hints": [
+      "中国地方",
+      "115系",
+      "伯備線"
+    ],
+    "note": "",
+    "rev": 1
+  },
+  {
     "id": "5414de74-546b-49a8-8499-d554c4e2f21b",
     "number": 6,
     "author": "とろろ",
