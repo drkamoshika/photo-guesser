@@ -1,5 +1,28 @@
 [
   {
+    "id": "95d36f31-1b50-49e0-91a6-43304e705c91",
+    "number": 6,
+    "author": "なかむら",
+    "top": [],
+    "beforeCount": 0,
+    "commentsCount": 0,
+    "created": "2026-12-31T00:08:38.073Z",
+    "count": 1,
+    "photoRev": "cb759fd8-fd3a-4c1e-83c5-a012fbcefc11",
+    "level": 2,
+    "intro": "",
+    "place": "沖縄県八重山郡与那国町",
+    "lat": 24.446975000000002,
+    "lng": 122.93959166666673,
+    "hints": [
+      "公道",
+      "離島",
+      "最南端"
+    ],
+    "note": "知ってる人は知っている",
+    "rev": 1
+  },
+  {
     "id": "0ba55b8c-9354-4714-8b89-8d64042b90f6",
     "number": 5,
     "author": "なかむら",
