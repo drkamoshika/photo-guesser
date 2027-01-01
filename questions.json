@@ -423,8 +423,8 @@
     "note": "ちょっと日本三景の島感が薄かったかも。",
     "rev": 2,
     "stats": {
-      "n": 1,
-      "median": 5
+      "n": 2,
+      "median": 26.5
     },
     "level": 2,
     "beforeCount": 0,
@@ -433,6 +433,10 @@
       {
         "name": "とろろ",
         "points": 996
+      },
+      {
+        "name": "100pom",
+        "points": 966
       }
     ]
   },
