@@ -113,7 +113,12 @@
     "id": "0eda4811-44ec-488f-b63d-54079b5e3fa8",
     "number": 4,
     "author": "とろろ",
-    "top": [],
+    "top": [
+      {
+        "name": "なかむら",
+        "points": 863
+      }
+    ],
     "beforeCount": 0,
     "commentsCount": 0,
     "created": "2026-12-31T12:08:11.805Z",
@@ -129,7 +134,11 @@
       "備蓄基地"
     ],
     "note": "",
-    "rev": 1
+    "rev": 1,
+    "stats": {
+      "n": 1,
+      "median": 384
+    }
   },
   {
     "id": "ee194904-2916-465c-9641-6d024b1b8361",
