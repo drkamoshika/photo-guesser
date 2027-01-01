@@ -57,7 +57,12 @@
     "id": "5414de74-546b-49a8-8499-d554c4e2f21b",
     "number": 6,
     "author": "とろろ",
-    "top": [],
+    "top": [
+      {
+        "name": "なかむら",
+        "points": 726
+      }
+    ],
     "beforeCount": 1,
     "commentsCount": 0,
     "created": "2026-12-31T12:38:35.282Z",
@@ -74,7 +79,11 @@
       "フグ"
     ],
     "note": "なんか外国っぽい",
-    "rev": 1
+    "rev": 1,
+    "stats": {
+      "n": 1,
+      "median": 135
+    }
   },
   {
     "id": "427e133c-5760-4a61-bd2d-eba003d2a5e6",
