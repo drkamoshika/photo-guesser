@@ -354,8 +354,8 @@
     "note": "",
     "rev": 1,
     "stats": {
-      "n": 1,
-      "median": 7
+      "n": 2,
+      "median": 51
     },
     "beforeCount": 0,
     "commentsCount": 2,
@@ -363,6 +363,10 @@
       {
         "name": "なかむら",
         "points": 994
+      },
+      {
+        "name": "100pom",
+        "points": 942
       }
     ]
   },
