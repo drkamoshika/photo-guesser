@@ -50,7 +50,12 @@
     "id": "d3dff583-1614-48a1-b8dc-32c9c594e97a",
     "number": 1,
     "author": "100pom",
-    "top": [],
+    "top": [
+      {
+        "name": "なかむら",
+        "points": 289
+      }
+    ],
     "beforeCount": 0,
     "commentsCount": 0,
     "created": "2027-01-01T16:17:23.260Z",
@@ -64,7 +69,11 @@
     "hints": [],
     "note": "",
     "rev": 2,
-    "edited": "2027-01-01T16:32:46.793Z"
+    "edited": "2027-01-01T16:32:46.793Z",
+    "stats": {
+      "n": 1,
+      "median": 359323
+    }
   },
   {
     "id": "7ad7586f-df58-452b-8055-abfe046a579c",
