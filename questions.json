@@ -123,6 +123,10 @@
       {
         "name": "100pom",
         "points": 917
+      },
+      {
+        "name": "なかむら",
+        "points": 254
       }
     ],
     "beforeCount": 0,
@@ -143,8 +147,8 @@
     "note": "",
     "rev": 1,
     "stats": {
-      "n": 1,
-      "median": 159
+      "n": 2,
+      "median": 8542.5
     }
   },
   {
