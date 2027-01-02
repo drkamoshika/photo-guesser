@@ -3,7 +3,12 @@
     "id": "88c81ebf-8c72-46e0-8bcf-71096ccef30e",
     "number": 3,
     "author": "100pom",
-    "top": [],
+    "top": [
+      {
+        "name": "なかむら",
+        "points": 278
+      }
+    ],
     "beforeCount": 0,
     "commentsCount": 0,
     "created": "2027-01-01T16:39:48.226Z",
@@ -16,7 +21,11 @@
     "lng": 135.48838888888884,
     "hints": [],
     "note": "",
-    "rev": 1
+    "rev": 1,
+    "stats": {
+      "n": 1,
+      "median": 406845
+    }
   },
   {
     "id": "8c5b7998-65fc-4a2a-a5b0-2b21276e83c1",
