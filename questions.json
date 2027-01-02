@@ -183,7 +183,12 @@
     "id": "427e133c-5760-4a61-bd2d-eba003d2a5e6",
     "number": 5,
     "author": "とろろ",
-    "top": [],
+    "top": [
+      {
+        "name": "なかむら",
+        "points": 964
+      }
+    ],
     "beforeCount": 0,
     "commentsCount": 0,
     "created": "2026-12-31T12:30:30.698Z",
@@ -201,7 +206,11 @@
     ],
     "note": "人生初の愛媛上陸の記念写真",
     "rev": 2,
-    "edited": "2026-12-31T12:31:13.309Z"
+    "edited": "2026-12-31T12:31:13.309Z",
+    "stats": {
+      "n": 1,
+      "median": 51
+    }
   },
   {
     "id": "0eda4811-44ec-488f-b63d-54079b5e3fa8",
